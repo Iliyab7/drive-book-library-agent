@@ -14,7 +14,7 @@ from instruction_memory import SOURCES, prepare_instructions, load_active_instru
 class InstructionMemoryTests(unittest.TestCase):
     def setUp(self):
         # Installation explicitly reads the package once.
-        self.config = {'template_only': False, 'package_version': '2.2.1',
+        self.config = {'template_only': False, 'package_version': '2.2.2',
                        'inbox_url': 'synthetic-inbox', 'processing_url': 'synthetic-processing', 'output_url': 'synthetic-output',
                        'locations': {k: {'reference': f'synthetic-{k}'} for k in ('files','catalog','shared_memory','checkpoints')},
                        'runtime': {'coordinator': 'test'}, 'coordination': {'serialization_verified': False},
@@ -46,6 +46,8 @@ class InstructionMemoryTests(unittest.TestCase):
         self.assertIn('processing', texts['coordinator'])
         self.assertIn('cleanup_completed', texts['coordinator'])
         self.assertIn('cleanup_pending', texts['workflow'])
+        self.assertIn('از برگ به ریشه', texts['workflow'])
+        self.assertIn('چک‌پوینت‌های منسوخ', texts['coordinator'])
         self.assertIn('cleanup_pending', texts['qa'])
         self.assertEqual(stored['config']['record_content_json']['processing_url'], 'synthetic-processing')
 

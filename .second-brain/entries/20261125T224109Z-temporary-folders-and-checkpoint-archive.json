@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "20261125T224109Z-temporary-folders-and-checkpoint-archive",
+  "repository": "Iliyab7/drive-book-library-agent",
+  "occurred_at": "2026-11-25T22:41:09.809219+00:00",
+  "title": "Handle empty work folders and checkpoints at delivery",
+  "summary": "Version 2.2.2 specifies empty temporary folder cleanup, obsolete checkpoint handling and a stable archive for referenced evidence.",
+  "outcome": "Recoverable removal and folder readback were verified for a delivered batch. Its referenced artifacts and delivered outputs retained their identities. The updated installed acceptance scenario has not been run.",
+  "status": "live-verified",
+  "decisions": [
+    "Require recorded ownership, expected parent and empty contents before removing temporary folders.",
+    "Put obsolete unreferenced files in recoverable Trash and retain links and dependencies in the archive."
+  ],
+  "blockers": [],
+  "next_actions": [
+    "After an authorized upgrade, execute AT28 using the newly installed method."
+  ],
+  "evidence": [
+    "docs/UPGRADE-2.2.2-FA.md",
+    "acceptance/ACCEPTANCE-FA.csv",
+    "tests/test_instruction_memory.py"
+  ]
+}
