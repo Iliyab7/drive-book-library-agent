@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE_VERSION = '2.2.0'
+PACKAGE_VERSION = '2.2.1'
 EVENT_FIELDS = {'event_id', 'occurred_at', 'timezone', 'actor', 'role', 'event_type',
                 'stage', 'result', 'book_version_id', 'run_id', 'artifact_revision', 'evidence_or_checkpoint'}
 

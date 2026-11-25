@@ -2,7 +2,7 @@
   "schema_version": 2,
   "template_only": true,
   "workflow": "drive-book-library",
-  "package_version": "2.2.0",
+  "package_version": "2.2.1",
   "account_verified": false,
   "root_folder_url": null,
   "inbox_url": null,
