@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 
 from library_cycle import Hold, HostUnavailable
+from model_policy import EFFORT, MODEL
 
 ROLE = {
     "produce": """Open input/source.pdf and, when present, input/previous.zip. Resume exactly at next_page.
@@ -126,6 +127,10 @@ class CodexWorker:
         args = [
             *self.argv,
             "exec",
+            "--model",
+            MODEL,
+            "-c",
+            f'model_reasoning_effort="{EFFORT}"',
             "--skip-git-repo-check",
             "--ephemeral",
             "--sandbox",

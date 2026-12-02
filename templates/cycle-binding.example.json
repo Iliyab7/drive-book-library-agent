@@ -12,6 +12,7 @@
     "system": null
   },
   "allowed_source_ids": [],
+  "dispatch_mode": "bound_cli",
   "worker_command": [
     "codex"
   ]

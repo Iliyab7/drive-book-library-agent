@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import unittest
 from test_cycle import CycleTests
+from library_state import PACKAGE_VERSION
 
 
 class Receipts(unittest.TextTestResult):
@@ -23,7 +24,7 @@ if __name__ == "__main__":
     if not result.wasSuccessful():
         raise SystemExit(1)
     report = dict(
-        package_version="2.3.0",
+        package_version=PACKAGE_VERSION,
         scope="local synthetic acceptance; fixed translations; real Chromium",
         cases=result.receipts,
     )

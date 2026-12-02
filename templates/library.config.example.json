@@ -2,7 +2,7 @@
   "schema_version": 2,
   "template_only": true,
   "workflow": "drive-book-library",
-  "package_version": "2.3.0",
+  "package_version": "2.4.0",
   "account_verified": false,
   "root_folder_url": null,
   "inbox_url": null,
@@ -16,6 +16,8 @@
   "config_url": null,
   "runtime": {
     "coordinator": null,
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "medium",
     "execution_environment": null,
     "requires_local_device_online": null,
     "review_delegation_verified": false,
@@ -79,6 +81,7 @@
     "writer": "coordinator",
     "events_tab": "رویدادها",
     "read_at_every_turn": [
+      "github_main_verified_instructions",
       "active_method",
       "version_bound_config",
       "full_active_instruction_text",
@@ -91,7 +94,7 @@
     "success_requires_readback": true,
     "instruction_storage": "full_text_in_master_sheet",
     "active_method_record_id": "active_method",
-    "source_repository_read_policy": "install_or_explicit_upgrade_only",
+    "source_repository_read_policy": "verify_github_main_every_wake",
     "instruction_components": [
       "skill",
       "workflow",

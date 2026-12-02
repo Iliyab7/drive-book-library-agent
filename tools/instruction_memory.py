@@ -1,7 +1,7 @@
 """Prepare a complete deployed runbook for the master sheet; load it offline.
 
-Preparation reads the versioned package ONLY at install/explicit upgrade. The
-startup loader consumes read-back memory records only, without repository I/O.
+The snapshot loader verifies the installation in Sheets. The wake separately
+loads current instructions from GitHub using github_runbook.read_main.
 Live Sheets writes/activation belong to the account's single coordinator.
 """
 from __future__ import annotations
@@ -82,13 +82,9 @@ def prepare_instructions(package_revision: str, memory_revision: str, config: di
     return {'pointer': pointer, 'manifest': manifest, 'rows': rows, 'config': config_record}
 
 
-def load_active_instructions(pointer_before: dict, manifest: dict, rows: list[dict],
-                             pointer_after: dict, config_record: dict) -> dict[str, str]:
-    """All arguments are actual sheet readbacks, including a final pointer read.
-
-    No link fetch, file read or GitHub dependency is used by this function.
-    Missing/corrupt/mixed revisions block startup, preserving the previous state.
-    """
+def load_active_config(pointer_before: dict, manifest: dict, pointer_after: dict,
+                       config_record: dict) -> dict:
+    """Verify the installation and its private account settings independently of runbook text."""
     if pointer_before != pointer_after:
         raise ValueError('active memory changed during read; retry before starting work')
     if pointer_before.get('activation_status') != 'active':
@@ -103,6 +99,13 @@ def load_active_instructions(pointer_before: dict, manifest: dict, rows: list[di
             or manifest_hash(config_record.get('record_content_json', {})) != manifest['config_sha256']):
         raise ValueError('active operational config missing or version/hash mismatch')
     validate_config(config_record['record_content_json'], manifest['package_version'])
+    return config_record['record_content_json']
+
+
+def load_active_instructions(pointer_before: dict, manifest: dict, rows: list[dict],
+                             pointer_after: dict, config_record: dict) -> dict[str, str]:
+    """Verify the archived instructions for install, audit and rollback."""
+    load_active_config(pointer_before, manifest, pointer_after, config_record)
     components = manifest['components']
     if len(components) != len(SOURCES) or {c['component_id'] for c in components} != set(SOURCES):
         raise ValueError('required instruction components missing or duplicated')

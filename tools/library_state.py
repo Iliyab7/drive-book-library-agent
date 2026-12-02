@@ -9,9 +9,10 @@ from copy import deepcopy
 from datetime import datetime
 import json
 from pathlib import Path
+from model_policy import EFFORT, MODEL
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE_VERSION = '2.3.0'
+PACKAGE_VERSION = '2.4.0'
 EVENT_FIELDS = {'event_id', 'occurred_at', 'timezone', 'actor', 'role', 'event_type',
                 'stage', 'result', 'book_version_id', 'run_id', 'artifact_revision', 'evidence_or_checkpoint'}
 
@@ -48,10 +49,14 @@ def migrate_config(old: dict) -> dict:
         folder_changed = True
     memory = result.setdefault('memory', {})
     defaults = {'instruction_storage': 'full_text_in_master_sheet',
-                'source_repository_read_policy': 'install_or_explicit_upgrade_only',
+                'source_repository_read_policy': 'verify_github_main_every_wake',
                 'active_method_record_id': 'active_method', 'config_selection': 'version_bound_manifest',
                 'active_memory_revision': None}
     memory_changed = any(key not in memory for key in defaults)
+    runtime = result.setdefault('runtime', {})
+    if (runtime.get('model'), runtime.get('reasoning_effort')) != (MODEL, EFFORT):
+        runtime.update(model=MODEL, reasoning_effort=EFFORT)
+        memory_changed = True
     for key, value in defaults.items():
         memory.setdefault(key, value)
     for key in ('instruction_storage', 'source_repository_read_policy', 'config_selection'):
@@ -59,7 +64,7 @@ def migrate_config(old: dict) -> dict:
             memory[key] = defaults[key]
             memory_changed = True
     for field, required in {
-        'read_at_every_turn': ['active_method', 'version_bound_config', 'full_active_instruction_text', 'relevant_runs', 'checkpoint', 'recent_events'],
+        'read_at_every_turn': ['github_main_verified_instructions', 'active_method', 'version_bound_config', 'full_active_instruction_text', 'relevant_runs', 'checkpoint', 'recent_events'],
         'instruction_components': ['skill', 'workflow', 'coordinator', 'review', 'qa', 'reading_tools', 'memory_protocol'],
     }.items():
         values = memory.setdefault(field, [])
