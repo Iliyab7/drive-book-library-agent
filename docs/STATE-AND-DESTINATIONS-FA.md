@@ -36,7 +36,7 @@
 
 اگر Notion یا مقصد دیگر فقط متن صفحه نگه می‌دارد، فایل اصلی در storage مکملِ مورد تأیید مالک حفظ شود؛ تبدیل PDF به صفحه و حذف فایل قبول نیست. این نسخه adapter عمومی همه مقصدها ندارد. قابلیت احرازنشده محدودیت است؛ امکان اتصال اثبات قابلیت نیست. scheduler، استقلال Review/QA و serialization نیز جدا احراز شوند. عملیات دستیِ ممکن انجام شود، ولی ready_for_pdf خودکار و automated_cycle_observed با قابلیت ناموجود false می‌مانند. اعلان به مقصد واقعی تنظیم‌شده است؛ ChatGPT اجباری نیست.
 
-## نصب یک‌باره دستورهای کامل؛ اجرای بعدی از حافظه
+## نصب یک‌باره دستورهای کامل؛ تنظیم خصوصی نصب و دستورهای جاری GitHub
 
 در ابتدای هر نوبت، main مخزن Iliyab7/drive-book-library-agent را به SHA قطعی تبدیل کن، MANIFEST.json و متن کامل دستورهای همان SHA را از GitHub بخوان و هش هر فایل را تطبیق بده. instructions_commit را در رسید ثبت کن. اگر GitHub یا یک متن معتبر در دسترس نیست کار تازه آغاز نکن؛ checkpoint و رسیدها محفوظ بمانند و نوبت بعد دوباره بررسی شود. تنظیم خصوصی، دامنه، تاریخچه و متن روش نصب‌شده برای ممیزی در شیت بمانند. قبل از تحویل، فایل‌ها و فهرست را بازخوانی کن.
 
@@ -56,7 +56,7 @@ load_active_config تنظیم خصوصی و نسخهٔ نصب را از رکور
 
 ## محل PDF و انتقال در 2.1.0
 
-تنظیم عملیاتی processing_url مستقل از inbox_url/output_url دارد؛ move_files باید با ابزار واقعی و حفظ شناسه/hash احراز شود. طرح مهاجرت آدرس واقعی نمی‌سازد؛ activation و readiness تا readback/TEST false است. در پردازش‌ها source_location، source_parent_reference، working_folder_url و شناسه رخدادهای source_move_event_id/delivery_move_event_id افزایشی ثبت شوند. intent انتقال با file_id، parent قبل/بعد و hash پیش از move پایدار باشد؛ قطع بعد از move ابتدا با readback همان فایل تطبیق داده شود. source_moved و delivery_moved شاهد parent/hash دارند؛ انتقال با کپی/حذف جایگزین نشود. inbox فقط شروع‌نشده؛ توقف/خطا در processing؛ تحویل آماده در output. هر نوبت علاوه بر inbox، پردازش‌های باز و همه صفحات processing هم تطبیق شوند. راهنمای کامل گردش در متن workflow ذخیره‌شده در حافظه است؛ [ارتقای نصب](UPGRADE-2.1-FA.md) فقط هنگام ارتقای صریح خوانده شود.
+تنظیم عملیاتی processing_url مستقل از inbox_url/output_url دارد؛ move_files باید با ابزار واقعی و حفظ شناسه/hash احراز شود. طرح مهاجرت آدرس واقعی نمی‌سازد؛ activation و readiness تا readback/TEST false است. در پردازش‌ها source_location، source_parent_reference، working_folder_url و شناسه رخدادهای source_move_event_id/delivery_move_event_id افزایشی ثبت شوند. intent انتقال با file_id، parent قبل/بعد و hash پیش از move پایدار باشد؛ قطع بعد از move ابتدا با readback همان فایل تطبیق داده شود. source_moved و delivery_moved شاهد parent/hash دارند؛ انتقال با کپی/حذف جایگزین نشود. inbox فقط شروع‌نشده؛ توقف/خطا در processing؛ تحویل آماده در output. هر نوبت علاوه بر inbox، پردازش‌های باز و همه صفحات processing هم تطبیق شوند. راهنمای جاری گردش در متن کامل workflow کامیت GitHub همان نوبت است؛ [ارتقای نصب](UPGRADE-2.1-FA.md) فقط هنگام ارتقای صریح خوانده شود.
 
 ## چرخهٔ اجرا در نسخهٔ ۲٫۳
 
