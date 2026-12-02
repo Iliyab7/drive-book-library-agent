@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "id": "20261203-hybrid-library-routing",
+  "repository": "Iliyab7/drive-book-library-agent",
+  "title": "Route new work by eligible queue size and read main at each wake",
+  "decisions": [
+    "Dot executes through ten open eligible versions. Larger queues assign new books to native Codex Cloud tasks. Existing book ownership persists.",
+    "Use GPT-6.2 Sol with medium effort for all model roles and read the complete hash-verified GitHub instructions each wake."
+  ],
+  "evidence": ["tests/test_hybrid.py", "docs/HYBRID-FA.md"],
+  "next_actions": ["Verify native task creation, model readback and independent recovery on the intended account before activating there."]
+}

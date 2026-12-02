@@ -88,7 +88,7 @@ def validate(root: Path) -> list[str]:
     if acceptance.is_file():
         rows = list(csv.reader(io.StringIO(acceptance.read_text(encoding='utf-8-sig'))))
         identities = [row[0] for row in rows[1:] if row]
-        expected = {f'AT{number:02}' for number in range(1, 34)}
+        expected = {f'AT{number:02}' for number in range(1, 35)}
         if len(identities) != len(set(identities)) or set(identities) != expected:
             errors.append('acceptance identities incomplete or duplicated')
         if not rows or any(len(row) != 8 for row in rows):
@@ -103,7 +103,7 @@ def validate(root: Path) -> list[str]:
         if config.get('locations', {}).get('shared_memory', {}).get('same_container_as_catalog') is not True:
             errors.append('default memory must share master catalog container')
         memory = config.get('memory', {})
-        if memory.get('instruction_storage') != 'full_text_in_master_sheet' or memory.get('source_repository_read_policy') != 'install_or_explicit_upgrade_only' or memory.get('config_selection') != 'version_bound_manifest':
+        if memory.get('instruction_storage') != 'full_text_in_master_sheet' or memory.get('source_repository_read_policy') != 'verify_github_main_every_wake' or memory.get('config_selection') != 'version_bound_manifest':
             errors.append('complete deployed instruction memory required')
     if isinstance(schema, dict):
         events = next((t for t in schema.get('tabs', []) if t.get('key') == 'events'), {})

@@ -15,7 +15,7 @@ from pypdf.errors import PdfReadError
 
 from book_pipeline import build_book
 from cycle_destination import CATALOG, EVENTS, REVIEWS, ROLES, RUNS, STATE
-from cycle_store import Journal, coordinator_lock, digest, encode
+from cycle_store import Journal, coordinator_lock, digest, encode, stamp
 from cycle_migration import file_id
 
 
@@ -53,6 +53,7 @@ class Cycle:
     def __init__(self, base, dest, worker, controller, allowed=None):
         self.base, self.dest, self.worker, self.controller = Path(base), dest, worker, controller
         self.folders = dest.folders
+        self.runbook_commit = None
         self.allowed = None if allowed is None else frozenset(allowed)
 
     def sync(self):
@@ -65,7 +66,13 @@ class Cycle:
             eid = f"{rid}:{j['sequence']}"
             cp = j.get("checkpoint") or {}
             action = j.get("reason") or stage
-            worker = j.get("external_owner") or j.get("worker") or self.controller
+            route = j.get("dot_assignment") or {}
+            worker = (
+                j.get("external_owner")
+                or j.get("worker")
+                or route.get("task_ref")
+                or self.controller
+            )
             self.dest.upsert(
                 EVENTS,
                 dict(
@@ -80,7 +87,16 @@ class Cycle:
                     stage=stage,
                     result=action,
                     artifact_revision=j.get("revision", ""),
-                    evidence_or_checkpoint=encode(cp or {"source": j["source"]}),
+                    evidence_or_checkpoint=encode(
+                        dict(
+                            cp or {"source": j["source"]},
+                            **(
+                                {"instructions_commit": j["instructions_commit"]}
+                                if j.get("instructions_commit")
+                                else {}
+                            ),
+                        )
+                    ),
                     next_action=j.get("trigger") or action,
                 ),
             )
@@ -427,6 +443,7 @@ class Cycle:
                 hashes=j.get("hashes", {}),
                 outputs=outputs,
                 worker_reference=j["worker"],
+                instructions_commit=self.runbook_commit,
                 catalog=record,
             )
             if stage == "fix":
@@ -869,24 +886,35 @@ class Cycle:
         ):
             raise Hold("destination catalog version/links incomplete")
 
+    def refresh_queue(self):
+        self.journal.bind("controller", self.controller)
+        self.journal.bind("folders", encode(self.folders))
+        if self.runbook_commit:
+            with self.journal.db:
+                self.journal.db.execute(
+                    "INSERT OR REPLACE INTO binding(name,value) VALUES ('last_github_check',?)",
+                    (encode(dict(commit=self.runbook_commit, checked_at=stamp())),),
+                )
+        for row in self.dest.rows(STATE):
+            self.journal.restore(json.loads(row["record_json"]))
+        self.sync()
+        self.reconcile_processing()
+        self.discover()
+        self.sync()
+
     def turn(self, *, budget=None, after_step=None):
         with coordinator_lock(self.base):
             self.host_issue = None
             self.journal = Journal(self.base / "queue.sqlite")
             try:
-                self.journal.bind("controller", self.controller)
-                self.journal.bind("folders", encode(self.folders))
-                for row in self.dest.rows(STATE):
-                    self.journal.restore(json.loads(row["record_json"]))
-                self.sync()
-                self.reconcile_processing()
-                self.discover()
-                self.sync()
+                self.refresh_queue()
                 attempted, steps, delivered, text_steps = set(), 0, [], 0
                 ids = list(self.journal.candidates())
                 for key in ids:
                     while budget is None or steps < budget:
                         j = self.journal.get(key)
+                        if j.get("dot_assignment"):
+                            break
                         if self.allowed is not None and j["source"] not in self.allowed:
                             break
                         if self.host_issue and j["stage"] == "queued":
@@ -894,6 +922,8 @@ class Cycle:
                         if j["stage"] in ("delivered", "blocked") or key in attempted:
                             break
                         old = j["stage"]
+                        if self.runbook_commit:
+                            j["instructions_commit"] = self.runbook_commit
                         try:
                             with tempfile.TemporaryDirectory(dir=self.base) as tmp:
                                 self.step(j, Path(tmp))

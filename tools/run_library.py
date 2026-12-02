@@ -15,7 +15,9 @@ from cycle_destination import ACTIVE, CATALOG, GoogleDestination, RUNS, STATE
 from cycle_migration import ARCHIVE, file_id, prepare, view_requests
 from cycle_store import Busy, Journal, coordinator_lock, encode
 from cycle_worker import CodexWorker
-from instruction_memory import load_active_instructions
+from dot_routing import native_turn
+from github_runbook import RunbookUnavailable, read_main
+from instruction_memory import load_active_config
 from library_cycle import Cycle
 from library_state import PACKAGE_VERSION
 
@@ -28,16 +30,11 @@ def active(dest, config):
     manifest = json.loads(dest.get(METHOD, rev + ":manifest")["record_content_json"])
     raw = dest.get(METHOD, manifest["config_record_id"]).copy()
     raw["record_content_json"] = json.loads(raw["record_content_json"])
-    rows = []
-    for r in dest.rows(METHOD):
-        if r.get("record_type") == "instruction_chunk" and r.get("memory_revision") == rev:
-            rows.append(dict(r, chunk_index=int(r["chunk_index"])))
-    texts = load_active_instructions(p, manifest, rows, dest.get(METHOD, "active_method"), raw)
+    operational = load_active_config(p, manifest, dest.get(METHOD, "active_method"), raw)
     if manifest["package_version"] != PACKAGE_VERSION:
         raise ValueError(
             f"installed method is {manifest['package_version']}; explicit staged upgrade required"
         )
-    operational = raw["record_content_json"]
     expected = operational.get("cycle_binding")
     if not expected or any(
         config.get(k) != expected.get(k)
@@ -51,6 +48,7 @@ def active(dest, config):
             "account_permission_id",
             "allowed_source_ids",
             "worker_command",
+            "dispatch_mode",
         )
     ):
         raise ValueError("private host binding disagrees with active installation")
@@ -61,7 +59,7 @@ def active(dest, config):
         or file_id(operational["locations"]["catalog"]["reference"]) != config["spreadsheet_id"]
     ):
         raise ValueError("installed operational destinations disagree with host binding")
-    return texts
+    return operational
 
 
 def sheet_ids(dest):
@@ -236,7 +234,13 @@ def doctor(dest, cfg):
         result["method_readback"] = True
     except (ValueError, TypeError, KeyError) as err:
         result["limitations"].append(str(err))
-    exe = shutil.which(cfg["worker_command"][0])
+    native = cfg.get("dispatch_mode") == "dot_native_hybrid"
+    if native:
+        result["recovery"] = "Dot must wake independently and recover the same native task"
+        result["limitations"].append(
+            "verify Dot direct execution and native Cloud create/follow on isolated books"
+        )
+    exe = None if native else shutil.which(cfg["worker_command"][0])
     result["worker_executable"] = exe
     if exe:
         try:
@@ -275,9 +279,27 @@ def doctor(dest, cfg):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "command", choices=["doctor", "plan", "apply", "rollback", "run", "watch", "batch", "adopt"]
+        "command",
+        choices=[
+            "doctor",
+            "plan",
+            "apply",
+            "rollback",
+            "run",
+            "watch",
+            "batch",
+            "adopt",
+            "routes",
+            "assign",
+            "attach",
+        ],
     )
     parser.add_argument("--config", required=True, type=Path)
+    parser.add_argument("--book", help="stable book version ID for assign or attach")
+    parser.add_argument("--task", help="native Codex Cloud task reference verified by Dot")
+    parser.add_argument("--token", help="original reservation token for attach")
+    parser.add_argument("--model", help="model ID read from native task settings")
+    parser.add_argument("--effort", help="reasoning effort read from native task settings")
     parser.add_argument(
         "--file", type=Path, help="private migration plan, ID list or recovery packet"
     )
@@ -348,15 +370,41 @@ def main():
     if arg.command == "doctor":
         print(encode(doctor(dest, cfg)))
         return
-    instructions = active(dest, cfg)
+    if arg.command not in ("run", "watch"):
+        active(dest, cfg)
     scope = cfg["allowed_source_ids"]
+    mode = cfg.get("dispatch_mode", "bound_cli")
+    if mode not in ("bound_cli", "dot_native_hybrid"):
+        raise ValueError("unknown dispatch mode")
+    routing = arg.command in ("routes", "assign", "attach")
+    if routing and mode != "dot_native_hybrid":
+        raise ValueError("native routing requires a verified Dot binding")
+    if mode == "dot_native_hybrid" and arg.command in ("run", "watch"):
+        raise ValueError("Dot owns this lane; use routes, assign and native Dot task follow-up")
+    if arg.command in ("assign", "attach") and not arg.book:
+        parser.error("--book required")
+    if arg.command == "attach" and not (arg.task and arg.token):
+        parser.error("--task and --token required")
     cycle = Cycle(
         base,
         dest,
-        CodexWorker(cfg, instructions),
+        CodexWorker(cfg, {}) if arg.command in ("run", "watch") else None,
         cfg["controller"],
         None if scope == "all-in-library" else scope,
     )
+    if routing:
+        cycle.runbook_commit, _ = read_main()
+        result = native_turn(
+            cycle,
+            arg.command,
+            book=arg.book,
+            task=arg.task,
+            token=arg.token,
+            model=arg.model,
+            effort=arg.effort,
+        )
+        print(encode(dict(result, instructions_commit=cycle.runbook_commit)))
+        return
     if arg.command in ("batch", "adopt"):
         if not arg.file:
             parser.error("--file required")
@@ -373,9 +421,10 @@ def main():
         return
 
     def wake():
-        cycle.worker.instructions = active(dest, cfg)
         dest.indices.clear()
-        return cycle.turn(budget=arg.budget)
+        active(dest, cfg)
+        cycle.runbook_commit, cycle.worker.instructions = read_main()
+        return dict(cycle.turn(budget=arg.budget), instructions_commit=cycle.runbook_commit)
 
     serve(wake, arg.command == "watch", arg.interval, arg.budget)
 
@@ -387,6 +436,10 @@ def serve(wake, watch, interval, budget=None):
             result = wake()
         except Busy:
             result = {"outcome": "overlap", "steps": 0}
+        except RunbookUnavailable as err:
+            if not watch:
+                raise
+            result = {"outcome": "instructions_unavailable", "reason": str(err), "steps": 0}
         except Exception as err:
             status = getattr(getattr(err, "resp", None), "status", None)
             if not watch or (
