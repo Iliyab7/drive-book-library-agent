@@ -5,6 +5,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -19,8 +20,12 @@ REFERENCE = re.compile(r'(?<!!)\[[^\]]*\]\(([^\s)]+)\)')
 
 def files_in(root: Path) -> list[Path]:
     """Keep runtime, VCS and Python cache files outside the distributed contract."""
-    ignored = {'.git', '__pycache__', '.runtime', 'runtime', '.venv'}
-    return sorted(path for path in root.rglob('*') if path.is_file() and not ignored.intersection(path.relative_to(root).parts))
+    ignored = {'.git', '__pycache__', '.runtime', 'runtime', '.venv', '.work', '.playwright-cli', 'private'}
+    paths = []
+    for folder, directories, files in os.walk(root):
+        directories[:] = [name for name in directories if name not in ignored]
+        paths.extend(Path(folder) / name for name in files if name not in ignored)
+    return sorted(paths)
 
 
 def validate(root: Path) -> list[str]:
@@ -83,7 +88,7 @@ def validate(root: Path) -> list[str]:
     if acceptance.is_file():
         rows = list(csv.reader(io.StringIO(acceptance.read_text(encoding='utf-8-sig'))))
         identities = [row[0] for row in rows[1:] if row]
-        expected = {f'AT{number:02}' for number in range(1, 29)}
+        expected = {f'AT{number:02}' for number in range(1, 34)}
         if len(identities) != len(set(identities)) or set(identities) != expected:
             errors.append('acceptance identities incomplete or duplicated')
         if not rows or any(len(row) != 8 for row in rows):

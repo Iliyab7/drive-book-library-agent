@@ -57,3 +57,7 @@ SOURCE_COMMIT_SHA هنگام نصب از نسخه واقعی دریافت‌شد
 ## محل PDF و انتقال در 2.1.0
 
 تنظیم عملیاتی processing_url مستقل از inbox_url/output_url دارد؛ move_files باید با ابزار واقعی و حفظ شناسه/hash احراز شود. طرح مهاجرت آدرس واقعی نمی‌سازد؛ activation و readiness تا readback/TEST false است. در پردازش‌ها source_location، source_parent_reference، working_folder_url و شناسه رخدادهای source_move_event_id/delivery_move_event_id افزایشی ثبت شوند. intent انتقال با file_id، parent قبل/بعد و hash پیش از move پایدار باشد؛ قطع بعد از move ابتدا با readback همان فایل تطبیق داده شود. source_moved و delivery_moved شاهد parent/hash دارند؛ انتقال با کپی/حذف جایگزین نشود. inbox فقط شروع‌نشده؛ توقف/خطا در processing؛ تحویل آماده در output. هر نوبت علاوه بر inbox، پردازش‌های باز و همه صفحات processing هم تطبیق شوند. راهنمای کامل گردش در متن workflow ذخیره‌شده در حافظه است؛ [ارتقای نصب](UPGRADE-2.1-FA.md) فقط هنگام ارتقای صریح خوانده شود.
+
+## چرخهٔ اجرا در نسخهٔ ۲٫۳
+
+در همان workbook برگهٔ «وضعیت نسخه‌ها» منبع وضعیت است. دادهٔ منتشرنشده در outbox خصوصی باقی می‌ماند تا به شیت برسد. «صف پردازش» نسخه‌های باز را نشان می‌دهد و «تحویل‌شده‌ها» از رکوردهای delivered ساخته می‌شود. «کتاب‌ها» فهرست مرجع و لینک‌هاست. یک تغییر قابل‌بازگشت و اتمیکِ ساختار شیت، صف قبلی را با همان sheetId نگه می‌دارد. بررسی دامنه، مالک، نسخه، هش و checkpoint قبل از انتقال لازم است.

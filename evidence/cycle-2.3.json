@@ -1,0 +1,869 @@
+{
+  "package_version": "2.3.0",
+  "scope": "local synthetic acceptance; fixed translations; real Chromium",
+  "cases": [
+    {
+      "case": "test_autonomous_three_books_process_death_fresh_wake_and_no_duplicates",
+      "books": [
+        {
+          "version": "v-95ce5ec3f0aaaf78",
+          "source": "source2",
+          "stage": "delivered",
+          "next_page": 4,
+          "checkpoint_sha": "912aa1164ab723e374e82b76afa23b800455e4b3e7d666dc2f73215d4d165b1e",
+          "roles": [
+            "original.md",
+            "original.pdf",
+            "translation.fa.html",
+            "translation.fa.md"
+          ],
+          "evidence": "ff39a4c0ebb5c34f5578d2df969d5ff73d9bf384f6ac827c41a714c2fa96b9b4",
+          "events": [
+            "discovered",
+            "intake_intent",
+            "checkpoint_archive_intent",
+            "source_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "build_intent",
+            "artifacts_built",
+            "worker_assigned",
+            "worker_dispatched",
+            "review_recorded",
+            "worker_assigned",
+            "worker_dispatched",
+            "qa_recorded",
+            "delivery_registered",
+            "delivery_readback_closed"
+          ]
+        },
+        {
+          "version": "v-b15b6fb065d54de8",
+          "source": "source3",
+          "stage": "delivered",
+          "next_page": 4,
+          "checkpoint_sha": "4f39b5290d3a0668b8eaf22d244b22a168b4c3e3db015784937fdbffa85090b7",
+          "roles": [
+            "original.md",
+            "original.pdf",
+            "translation.fa.html",
+            "translation.fa.md"
+          ],
+          "evidence": "4bb21ef35eddb6ee02d59c39ca7503d3b2dc89ca17a7310da8a927e50f2696d5",
+          "events": [
+            "discovered",
+            "intake_intent",
+            "checkpoint_archive_intent",
+            "source_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "build_intent",
+            "artifacts_built",
+            "worker_assigned",
+            "worker_dispatched",
+            "review_recorded",
+            "worker_assigned",
+            "worker_dispatched",
+            "qa_recorded",
+            "delivery_registered",
+            "delivery_readback_closed"
+          ]
+        },
+        {
+          "version": "v-dbc530491b91bb60",
+          "source": "source1",
+          "stage": "delivered",
+          "next_page": 2,
+          "checkpoint_sha": "a2567c6261cf60ea37e9256e3d98e1408ef4a02ce1ea488b59b195b7046d87a7",
+          "roles": [
+            "original.md",
+            "original.pdf"
+          ],
+          "evidence": "bf38c457067a8a228de5976417c3a68f303d9351a7e41bc062fa0a1aa2ec0b7e",
+          "events": [
+            "discovered",
+            "intake_intent",
+            "checkpoint_archive_intent",
+            "source_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "build_intent",
+            "artifacts_built",
+            "worker_assigned",
+            "worker_dispatched",
+            "review_recorded",
+            "worker_assigned",
+            "worker_dispatched",
+            "qa_recorded",
+            "delivery_registered",
+            "delivery_readback_closed"
+          ]
+        }
+      ],
+      "executed": [
+        [
+          "v-95ce5ec3f0aaaf78",
+          "produce",
+          1
+        ],
+        [
+          "v-95ce5ec3f0aaaf78",
+          "produce",
+          2
+        ],
+        [
+          "v-95ce5ec3f0aaaf78",
+          "produce",
+          3
+        ],
+        [
+          "v-95ce5ec3f0aaaf78",
+          "review",
+          4
+        ],
+        [
+          "v-95ce5ec3f0aaaf78",
+          "qa",
+          4
+        ],
+        [
+          "v-b15b6fb065d54de8",
+          "produce",
+          1
+        ],
+        [
+          "v-b15b6fb065d54de8",
+          "produce",
+          2
+        ],
+        [
+          "v-b15b6fb065d54de8",
+          "produce",
+          3
+        ],
+        [
+          "v-b15b6fb065d54de8",
+          "review",
+          4
+        ],
+        [
+          "v-b15b6fb065d54de8",
+          "qa",
+          4
+        ],
+        [
+          "v-dbc530491b91bb60",
+          "produce",
+          1
+        ],
+        [
+          "v-dbc530491b91bb60",
+          "review",
+          2
+        ],
+        [
+          "v-dbc530491b91bb60",
+          "qa",
+          2
+        ]
+      ]
+    },
+    {
+      "case": "test_cut_after_destination_registration_and_before_queue_close",
+      "books": [
+        {
+          "version": "v-dbc530491b91bb60",
+          "source": "source",
+          "stage": "delivered",
+          "next_page": 2,
+          "checkpoint_sha": "9ef0517a66bb907960f6bff3f15fc1acb35e107ec07994402faaeee1a06f1d2a",
+          "roles": [
+            "original.md",
+            "original.pdf"
+          ],
+          "evidence": "bf38c457067a8a228de5976417c3a68f303d9351a7e41bc062fa0a1aa2ec0b7e",
+          "events": [
+            "discovered",
+            "intake_intent",
+            "checkpoint_archive_intent",
+            "source_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "build_intent",
+            "artifacts_built",
+            "worker_assigned",
+            "worker_dispatched",
+            "review_recorded",
+            "worker_assigned",
+            "worker_dispatched",
+            "qa_recorded",
+            "delivery_registered",
+            "delivery_readback_closed"
+          ]
+        }
+      ],
+      "executed": [
+        [
+          "v-dbc530491b91bb60",
+          "produce",
+          1
+        ],
+        [
+          "v-dbc530491b91bb60",
+          "review",
+          2
+        ],
+        [
+          "v-dbc530491b91bb60",
+          "qa",
+          2
+        ]
+      ]
+    },
+    {
+      "case": "test_duplicate_queue_pagination_and_priority_500",
+      "books": [],
+      "count": 500,
+      "page_size": 17,
+      "first_resumed": [
+        "synthetic-315",
+        "synthetic-483"
+      ],
+      "translated_books": 0
+    },
+    {
+      "case": "test_empty_checkpoint_cannot_advance_page",
+      "books": [
+        {
+          "version": "v-dbc530491b91bb60",
+          "source": "source",
+          "stage": "blocked",
+          "next_page": 1,
+          "checkpoint_sha": null,
+          "roles": [],
+          "evidence": "checkpoint has no bound source content for advanced range",
+          "events": [
+            "discovered",
+            "intake_intent",
+            "checkpoint_archive_intent",
+            "source_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "blocked"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "test_exit_after_remote_checkpoint_upload_uses_uploaded_result",
+      "books": [
+        {
+          "version": "v-dbc530491b91bb60",
+          "source": "source",
+          "stage": "delivered",
+          "next_page": 2,
+          "checkpoint_sha": "35614abee10ca676fb4be5687c3a158744d9eba31feb2ebcf615303c671ff1ed",
+          "roles": [
+            "original.md",
+            "original.pdf"
+          ],
+          "evidence": "bf38c457067a8a228de5976417c3a68f303d9351a7e41bc062fa0a1aa2ec0b7e",
+          "events": [
+            "discovered",
+            "intake_intent",
+            "checkpoint_archive_intent",
+            "source_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "build_intent",
+            "artifacts_built",
+            "worker_assigned",
+            "worker_dispatched",
+            "review_recorded",
+            "worker_assigned",
+            "worker_dispatched",
+            "qa_recorded",
+            "delivery_registered",
+            "delivery_readback_closed"
+          ]
+        }
+      ],
+      "executed": [
+        [
+          "v-dbc530491b91bb60",
+          "produce",
+          1
+        ],
+        [
+          "v-dbc530491b91bb60",
+          "review",
+          2
+        ],
+        [
+          "v-dbc530491b91bb60",
+          "qa",
+          2
+        ]
+      ]
+    },
+    {
+      "case": "test_missing_html_holds_one_version",
+      "books": [
+        {
+          "version": "v-95ce5ec3f0aaaf78",
+          "source": "source",
+          "stage": "blocked",
+          "next_page": 4,
+          "checkpoint_sha": "4f5d7174d86ea69b3b082ebf2ca6f64fcb889bf9950a16b14af6b12fe2be6285",
+          "roles": [
+            "original.md",
+            "original.pdf",
+            "translation.fa.html",
+            "translation.fa.md"
+          ],
+          "evidence": "ff39a4c0ebb5c34f5578d2df969d5ff73d9bf384f6ac827c41a714c2fa96b9b4",
+          "events": [
+            "discovered",
+            "intake_intent",
+            "checkpoint_archive_intent",
+            "source_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "build_intent",
+            "artifacts_built",
+            "worker_assigned",
+            "worker_dispatched",
+            "review_recorded",
+            "worker_assigned",
+            "worker_dispatched",
+            "qa_recorded",
+            "blocked"
+          ]
+        }
+      ],
+      "executed": [
+        [
+          "v-95ce5ec3f0aaaf78",
+          "produce",
+          1
+        ],
+        [
+          "v-95ce5ec3f0aaaf78",
+          "produce",
+          2
+        ],
+        [
+          "v-95ce5ec3f0aaaf78",
+          "produce",
+          3
+        ],
+        [
+          "v-95ce5ec3f0aaaf78",
+          "review",
+          4
+        ],
+        [
+          "v-95ce5ec3f0aaaf78",
+          "qa",
+          4
+        ]
+      ]
+    },
+    {
+      "case": "test_one_host_probe_per_wake_and_no_false_text",
+      "books": [
+        {
+          "version": "v-95ce5ec3f0aaaf78",
+          "source": "source2",
+          "stage": "produce",
+          "next_page": 1,
+          "checkpoint_sha": null,
+          "roles": [],
+          "evidence": "synthetic sandbox unavailable",
+          "events": [
+            "discovered",
+            "intake_intent",
+            "checkpoint_archive_intent",
+            "source_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "worker_unavailable"
+          ]
+        },
+        {
+          "version": "v-b15b6fb065d54de8",
+          "source": "source3",
+          "stage": "queued",
+          "next_page": 1,
+          "checkpoint_sha": null,
+          "roles": [],
+          "evidence": null,
+          "events": [
+            "discovered"
+          ]
+        },
+        {
+          "version": "v-dbc530491b91bb60",
+          "source": "source1",
+          "stage": "queued",
+          "next_page": 1,
+          "checkpoint_sha": null,
+          "roles": [],
+          "evidence": null,
+          "events": [
+            "discovered"
+          ]
+        }
+      ]
+    },
+    {
+      "case": "test_only_missing_catalog_link_reuses_existing_files_and_role_reports",
+      "books": [
+        {
+          "version": "v-95ce5ec3f0aaaf78",
+          "source": "source",
+          "stage": "delivered",
+          "next_page": 4,
+          "checkpoint_sha": null,
+          "roles": [
+            "original.md",
+            "original.pdf",
+            "translation.fa.html",
+            "translation.fa.md"
+          ],
+          "evidence": "ff39a4c0ebb5c34f5578d2df969d5ff73d9bf384f6ac827c41a714c2fa96b9b4",
+          "events": [
+            "discovered",
+            "intake_intent",
+            "checkpoint_archive_intent",
+            "source_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "build_intent",
+            "artifacts_built",
+            "worker_assigned",
+            "worker_dispatched",
+            "review_recorded",
+            "worker_assigned",
+            "worker_dispatched",
+            "qa_recorded",
+            "delivery_registered",
+            "delivery_readback_closed",
+            "synthetic_legacy_recovery",
+            "legacy_catalog_intent",
+            "existing_content_recovered",
+            "delivery_registered",
+            "delivery_readback_closed"
+          ]
+        }
+      ],
+      "executed": [
+        [
+          "v-95ce5ec3f0aaaf78",
+          "produce",
+          1
+        ],
+        [
+          "v-95ce5ec3f0aaaf78",
+          "produce",
+          2
+        ],
+        [
+          "v-95ce5ec3f0aaaf78",
+          "produce",
+          3
+        ],
+        [
+          "v-95ce5ec3f0aaaf78",
+          "review",
+          4
+        ],
+        [
+          "v-95ce5ec3f0aaaf78",
+          "qa",
+          4
+        ]
+      ]
+    },
+    {
+      "case": "test_ownership_overlap_blocked_neighbor_and_quota_recovery",
+      "books": [
+        {
+          "version": "v-95ce5ec3f0aaaf78",
+          "source": "source2",
+          "stage": "delivered",
+          "next_page": 4,
+          "checkpoint_sha": "fe5006197f1bc998a5bad5f6e92e568ee5f29843d3c31a11226de7c24f1c7c7e",
+          "roles": [
+            "original.md",
+            "original.pdf",
+            "translation.fa.html",
+            "translation.fa.md"
+          ],
+          "evidence": "ff39a4c0ebb5c34f5578d2df969d5ff73d9bf384f6ac827c41a714c2fa96b9b4",
+          "events": [
+            "discovered",
+            "intake_intent",
+            "checkpoint_archive_intent",
+            "source_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "worker_unavailable",
+            "worker_dispatched",
+            "worker_unavailable",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "build_intent",
+            "artifacts_built",
+            "worker_assigned",
+            "worker_dispatched",
+            "review_recorded",
+            "worker_assigned",
+            "worker_dispatched",
+            "qa_recorded",
+            "delivery_registered",
+            "delivery_readback_closed"
+          ]
+        },
+        {
+          "version": "v-b15b6fb065d54de8",
+          "source": "source3",
+          "stage": "delivered",
+          "next_page": 4,
+          "checkpoint_sha": "ab7b0e6639944091dcf8961e5de5773cdb75dd4350b45368007fa77b4f17e294",
+          "roles": [
+            "original.md",
+            "original.pdf",
+            "translation.fa.html",
+            "translation.fa.md"
+          ],
+          "evidence": "4bb21ef35eddb6ee02d59c39ca7503d3b2dc89ca17a7310da8a927e50f2696d5",
+          "events": [
+            "discovered",
+            "intake_intent",
+            "checkpoint_archive_intent",
+            "source_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "build_intent",
+            "artifacts_built",
+            "worker_assigned",
+            "worker_dispatched",
+            "review_recorded",
+            "worker_assigned",
+            "worker_dispatched",
+            "qa_recorded",
+            "delivery_registered",
+            "delivery_readback_closed"
+          ]
+        },
+        {
+          "version": "v-dbc530491b91bb60",
+          "source": "source1",
+          "stage": "blocked",
+          "next_page": 1,
+          "checkpoint_sha": null,
+          "roles": [],
+          "evidence": "worker ownership is external or unknown",
+          "events": [
+            "discovered",
+            "foreign_worker_seen",
+            "blocked"
+          ]
+        }
+      ],
+      "executed": [
+        [
+          "v-b15b6fb065d54de8",
+          "produce",
+          1
+        ],
+        [
+          "v-b15b6fb065d54de8",
+          "produce",
+          2
+        ],
+        [
+          "v-b15b6fb065d54de8",
+          "produce",
+          3
+        ],
+        [
+          "v-b15b6fb065d54de8",
+          "review",
+          4
+        ],
+        [
+          "v-b15b6fb065d54de8",
+          "qa",
+          4
+        ],
+        [
+          "v-95ce5ec3f0aaaf78",
+          "produce",
+          1
+        ],
+        [
+          "v-95ce5ec3f0aaaf78",
+          "produce",
+          2
+        ],
+        [
+          "v-95ce5ec3f0aaaf78",
+          "produce",
+          3
+        ],
+        [
+          "v-95ce5ec3f0aaaf78",
+          "review",
+          4
+        ],
+        [
+          "v-95ce5ec3f0aaaf78",
+          "qa",
+          4
+        ]
+      ]
+    },
+    {
+      "case": "test_processing_orphan_and_healthy_inbox",
+      "books": [
+        {
+          "version": "v-95ce5ec3f0aaaf78",
+          "source": "orphan",
+          "stage": "blocked",
+          "next_page": 1,
+          "checkpoint_sha": null,
+          "roles": [],
+          "evidence": "processing PDF found outside authoritative queue",
+          "events": [
+            "unregistered_processing_found"
+          ]
+        },
+        {
+          "version": "v-dbc530491b91bb60",
+          "source": "source",
+          "stage": "delivered",
+          "next_page": 2,
+          "checkpoint_sha": "504ea29e44b91f68f04db1fd04a6e14b30eaf1b52d23cb66b47ca699f4dece20",
+          "roles": [
+            "original.md",
+            "original.pdf"
+          ],
+          "evidence": "bf38c457067a8a228de5976417c3a68f303d9351a7e41bc062fa0a1aa2ec0b7e",
+          "events": [
+            "discovered",
+            "intake_intent",
+            "checkpoint_archive_intent",
+            "source_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "build_intent",
+            "artifacts_built",
+            "worker_assigned",
+            "worker_dispatched",
+            "review_recorded",
+            "worker_assigned",
+            "worker_dispatched",
+            "qa_recorded",
+            "delivery_registered",
+            "delivery_readback_closed"
+          ]
+        }
+      ],
+      "executed": [
+        [
+          "v-dbc530491b91bb60",
+          "produce",
+          1
+        ],
+        [
+          "v-dbc530491b91bb60",
+          "review",
+          2
+        ],
+        [
+          "v-dbc530491b91bb60",
+          "qa",
+          2
+        ]
+      ]
+    },
+    {
+      "case": "test_queue_migration_groups_by_identity_preserves_history_and_proposes_rollback",
+      "books": [],
+      "legacy_rows": 2,
+      "duplicates": [
+        {
+          "version": "old-version",
+          "files": [
+            "file",
+            "file"
+          ]
+        }
+      ],
+      "archive": "صف پردازش پیش از ۲٫۳"
+    },
+    {
+      "case": "test_repairable_review_finding_does_not_restart_production",
+      "books": [
+        {
+          "version": "v-dbc530491b91bb60",
+          "source": "source",
+          "stage": "delivered",
+          "next_page": 2,
+          "checkpoint_sha": "3152e96e32e2c9017fee68b0c218e2e86f1ec65fea9d9d0c907966179da16f52",
+          "roles": [
+            "original.md",
+            "original.pdf"
+          ],
+          "evidence": "bf38c457067a8a228de5976417c3a68f303d9351a7e41bc062fa0a1aa2ec0b7e",
+          "events": [
+            "discovered",
+            "intake_intent",
+            "checkpoint_archive_intent",
+            "source_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "build_intent",
+            "artifacts_built",
+            "worker_assigned",
+            "worker_dispatched",
+            "correction_requested",
+            "worker_assigned",
+            "worker_dispatched",
+            "correction_checkpoint_verified",
+            "artifacts_built",
+            "worker_assigned",
+            "worker_dispatched",
+            "review_recorded",
+            "worker_assigned",
+            "worker_dispatched",
+            "qa_recorded",
+            "delivery_registered",
+            "delivery_readback_closed"
+          ]
+        }
+      ],
+      "executed": [
+        [
+          "v-dbc530491b91bb60",
+          "produce",
+          1
+        ],
+        [
+          "v-dbc530491b91bb60",
+          "review",
+          2
+        ],
+        [
+          "v-dbc530491b91bb60",
+          "qa",
+          2
+        ]
+      ]
+    },
+    {
+      "case": "test_unknown_local_worker_waits_until_proven_host_reboot",
+      "books": [
+        {
+          "version": "v-dbc530491b91bb60",
+          "source": "source",
+          "stage": "delivered",
+          "next_page": 2,
+          "checkpoint_sha": "35aebb4bc7aa831a999628d52363f97b3ad9624bcc5ffafe3280b0bb49f3c49a",
+          "roles": [
+            "original.md",
+            "original.pdf"
+          ],
+          "evidence": "bf38c457067a8a228de5976417c3a68f303d9351a7e41bc062fa0a1aa2ec0b7e",
+          "events": [
+            "discovered",
+            "intake_intent",
+            "checkpoint_archive_intent",
+            "source_verified",
+            "worker_assigned",
+            "worker_dispatched",
+            "worker_unavailable",
+            "local_worker_ended_on_reboot",
+            "worker_dispatched",
+            "text_checkpoint_verified",
+            "build_intent",
+            "artifacts_built",
+            "worker_assigned",
+            "worker_dispatched",
+            "review_recorded",
+            "worker_assigned",
+            "worker_dispatched",
+            "qa_recorded",
+            "delivery_registered",
+            "delivery_readback_closed"
+          ]
+        }
+      ],
+      "executed": [
+        [
+          "v-dbc530491b91bb60",
+          "produce",
+          1
+        ],
+        [
+          "v-dbc530491b91bb60",
+          "review",
+          2
+        ],
+        [
+          "v-dbc530491b91bb60",
+          "qa",
+          2
+        ]
+      ]
+    }
+  ]
+}

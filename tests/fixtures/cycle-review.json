@@ -1,0 +1,61 @@
+{
+  "scope": "Local, synthetic reviewer exercise using build_book outputs; no hosting or live account test",
+  "third_pdf": "PdfWriter clone of nonfa.pdf with /Subject: Synthetic metadata-only edition for durable cycle acceptance",
+  "review_reports": [
+    {
+      "book_version_id": "synthetic-cycle-1",
+      "revision": "r1",
+      "hashes": {
+        "original.pdf": "dbc530491b91bb60013a2726279515aa90448940011293d1da9c1c0818180a22",
+        "original.md": "a7b753a51d26051ef00b253696ace529942d5025ead30f0ebb9075cbbb010c61"
+      },
+      "verdict": "pass",
+      "scope": "All 1 physical pages; authored fixture answer key",
+      "worker_ref": "independent-fixture-review",
+      "evidence": {
+        "source_sha256": "dbc530491b91bb60013a2726279515aa90448940011293d1da9c1c0818180a22",
+        "last_page": 1,
+        "method": "Opened source PDF and every output; compared ordered blocks, table cells, conditions, units, and PDF page links.",
+        "limitations": "Synthetic answer key. English running footers and table continuation labels normalize to one table. Visual printing is checked separately by QA."
+      }
+    },
+    {
+      "book_version_id": "synthetic-cycle-2",
+      "revision": "r1",
+      "hashes": {
+        "original.pdf": "95ce5ec3f0aaaf78e421e3215867637dbd24e6c6564442b2cca4c39046203bdf",
+        "original.md": "0bfcd71109a0e16cc2039ad1b40130acfdf979dea778fae3957946b05f88f526",
+        "translation.fa.md": "77cc5038735db7cb3ee7386ac0e72110424f29248a5b033e086439e9c49243b4",
+        "translation.fa.html": "7e9244190ee40dfb483f9086a3a6415ebdb9be933765be1880977cdc1b4bc0eb"
+      },
+      "verdict": "pass",
+      "scope": "All 3 physical pages; authored fixture answer key",
+      "worker_ref": "independent-fixture-review",
+      "evidence": {
+        "source_sha256": "95ce5ec3f0aaaf78e421e3215867637dbd24e6c6564442b2cca4c39046203bdf",
+        "last_page": 3,
+        "method": "Opened source PDF and every output; compared ordered blocks, table cells, conditions, units, and PDF page links.",
+        "limitations": "Synthetic answer key. English running footers and table continuation labels normalize to one table. Visual printing is checked separately by QA."
+      }
+    },
+    {
+      "book_version_id": "synthetic-cycle-3",
+      "revision": "r1",
+      "hashes": {
+        "original.pdf": "b15b6fb065d54de897f78c6f9545111a10b1d12af1ad129c0c6a49cc2e3f56fe",
+        "original.md": "b51ca37ac1775a1d9a85e31e3c2d66030bf0db4f4f32d9646c9c5ea3eb15d53f",
+        "translation.fa.md": "06dab207258763497ddee8dd35f3bbb85951d57108ba39a3f985d96ed7fc0723",
+        "translation.fa.html": "55ee9bd5b2fe23c0412353bf455b3defb0ba0d82371afebcf7230b762233b0b4"
+      },
+      "verdict": "pass",
+      "scope": "All 3 physical pages; authored fixture answer key",
+      "worker_ref": "independent-fixture-review",
+      "evidence": {
+        "source_sha256": "b15b6fb065d54de897f78c6f9545111a10b1d12af1ad129c0c6a49cc2e3f56fe",
+        "last_page": 3,
+        "method": "Opened source PDF and every output; compared ordered blocks, table cells, conditions, units, and PDF page links.",
+        "limitations": "Synthetic answer key. English running footers and table continuation labels normalize to one table. Visual printing is checked separately by QA."
+      }
+    }
+  ]
+}

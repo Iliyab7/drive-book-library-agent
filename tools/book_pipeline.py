@@ -280,6 +280,8 @@ def build_book(spec: dict, pdf: Path, out: Path, private: Path) -> dict:
     for key in ('authors', 'edition_if_known', 'summary', 'main_problem_and_thesis', 'chapter_outline', 'concepts', 'topic_tree', 'tags_fa', 'tags_original_language', 'use_and_distinction'):
         record[key] = spec.get(key)
     record['limitations'] = spec.get('limitations', [])
+    if spec.get('page_exceptions'):
+        record['page_exceptions'] = spec['page_exceptions']
     record['quality_axes'] = dict.fromkeys(('coverage','fidelity','structure','reading_print'), 'not_run')
     (private / 'reconstruction.json').write_text(json.dumps(spec['reconstruction'], ensure_ascii=False, indent=2), encoding='utf-8')
     (private / 'source-map.json').write_text(json.dumps(blocks, ensure_ascii=False, indent=2), encoding='utf-8')
