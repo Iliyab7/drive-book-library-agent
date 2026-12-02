@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "20261202T220000Z-durable-library-cycle",
+  "repository": "Iliyab7/drive-book-library-agent",
+  "occurred_at": "2026-12-02T22:05:03Z",
+  "title": "Execute and recover version-bound book jobs on a single authorized host",
+  "summary": "Release 2.3.0 adds productive wakes, a durable operation journal, native Google projections, evidence-gated closeout and a reversible migration.",
+  "outcome": "Controlled synthetic browser/print and process-restart cases exercised locally. Native projection cutover, rollback and synthetic input checksums verified separately in an isolated connected account.",
+  "status": "fixture-tested",
+  "decisions": [
+    "Fence simultaneous turns on one bound host; hold unknown workers per book.",
+    "Close the active view only after independently reading the registered files, results and catalog links."
+  ],
+  "blockers": [
+    "Unattended Dot or Codex account deployment and a Google-authenticated production worker cycle remain unverified."
+  ],
+  "next_actions": [
+    "Run the isolated host acceptance suite using the destination host's authorized credentials before an explicit upgrade."
+  ],
+  "evidence": [
+    "docs/RELEASE-2.3-FA.md",
+    "evidence/cycle-2.3.json",
+    "tests/test_cycle.py"
+  ]
+}

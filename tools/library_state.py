@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE_VERSION = '2.2.2'
+PACKAGE_VERSION = '2.3.0'
 EVENT_FIELDS = {'event_id', 'occurred_at', 'timezone', 'actor', 'role', 'event_type',
                 'stage', 'result', 'book_version_id', 'run_id', 'artifact_revision', 'evidence_or_checkpoint'}
 
@@ -43,6 +43,9 @@ def migrate_config(old: dict) -> dict:
         if output_policy.get(key) != required:
             output_policy[key] = required
             folder_changed = True
+    if 'cycle_binding' not in result:
+        result['cycle_binding'] = None
+        folder_changed = True
     memory = result.setdefault('memory', {})
     defaults = {'instruction_storage': 'full_text_in_master_sheet',
                 'source_repository_read_policy': 'install_or_explicit_upgrade_only',

@@ -1,0 +1,18 @@
+{
+  "controller": null,
+  "hostname": null,
+  "state_dir": null,
+  "account_permission_id": null,
+  "root_id": null,
+  "spreadsheet_id": null,
+  "folders": {
+    "inbox": null,
+    "processing": null,
+    "output": null,
+    "system": null
+  },
+  "allowed_source_ids": [],
+  "worker_command": [
+    "codex"
+  ]
+}

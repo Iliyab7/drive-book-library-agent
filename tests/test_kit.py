@@ -18,7 +18,7 @@ class KitTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name) / 'kit'
-        shutil.copytree(ROOT, self.root, ignore=shutil.ignore_patterns('__pycache__', '.git', 'runtime', '.runtime', '.venv', 'private'))
+        shutil.copytree(ROOT, self.root, ignore=shutil.ignore_patterns('__pycache__', '.git', 'runtime', '.runtime', '.venv', 'private', '.work', '.playwright-cli'))
 
     def tearDown(self) -> None:
         self.temporary.cleanup()

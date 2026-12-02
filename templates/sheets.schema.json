@@ -213,6 +213,79 @@
         "recovered_from",
         "next_action"
       ]
+    },
+    {
+      "key": "version_state",
+      "title": "وضعیت نسخه‌ها",
+      "row_identity": "book_version_id",
+      "fields": [
+        "book_version_id",
+        "input_file_id",
+        "stage",
+        "next_page",
+        "worker_reference",
+        "checkpoint",
+        "next_action",
+        "updated",
+        "title",
+        "folder_url",
+        "pdf_url",
+        "original_md_url",
+        "translation_md_url",
+        "translation_html_url",
+        "revision",
+        "record_json"
+      ]
+    },
+    {
+      "key": "active_queue",
+      "title": "صف پردازش",
+      "row_identity": "book_version_id",
+      "fields": [
+        "book_version_id",
+        "input_file_id",
+        "stage",
+        "next_page",
+        "worker_reference",
+        "checkpoint",
+        "next_action",
+        "updated",
+        "title",
+        "folder_url",
+        "pdf_url",
+        "original_md_url",
+        "translation_md_url",
+        "translation_html_url",
+        "revision"
+      ],
+      "projected_from": "version_state",
+      "read_only": true,
+      "predicate": "stage <> delivered"
+    },
+    {
+      "key": "deliveries",
+      "title": "تحویل‌شده‌ها",
+      "row_identity": "book_version_id",
+      "fields": [
+        "book_version_id",
+        "input_file_id",
+        "stage",
+        "next_page",
+        "worker_reference",
+        "checkpoint",
+        "next_action",
+        "updated",
+        "title",
+        "folder_url",
+        "pdf_url",
+        "original_md_url",
+        "translation_md_url",
+        "translation_html_url",
+        "revision"
+      ],
+      "projected_from": "version_state",
+      "read_only": true,
+      "predicate": "stage = delivered"
     }
   ],
   "status_values": [
