@@ -23,6 +23,10 @@ class Unavailable(Exception):
     """Known service/host limitation. Keep the same operation for a later wake."""
 
 
+class HostUnavailable(Unavailable):
+    """Observed loss of this shared worker environment. Other stages can still run."""
+
+
 class Hold(ValueError):
     """A book-specific conflict or incomplete evidence."""
 
@@ -381,8 +385,12 @@ class Cycle:
             response = attempt / "result.json"
             old_boot = j.get("launch_boot")
             new_boot = getattr(self.worker, "boot", None)
-            if response.exists() and (attempt / "payload").is_dir():
+            # Codex can create an empty output-last-message file before doing any work.
+            try:
                 result = json.loads(response.read_text(encoding="utf-8"))
+            except (FileNotFoundError, UnicodeError, json.JSONDecodeError):
+                result = None
+            if isinstance(result, dict) and (attempt / "payload").is_dir():
                 (attempt / "payload" / ".cycle-result.json").write_text(
                     encode(result), encoding="utf-8"
                 )
@@ -402,6 +410,8 @@ class Cycle:
             else:
                 raise Unavailable("dispatched worker status unknown; awaiting its durable result")
         if not sealed.exists():
+            if self.host_issue:
+                raise Unavailable(self.host_issue)
             attempt = op_dir / "attempt"
             attempt.mkdir(exist_ok=True)
             result_dir = attempt / "payload"
@@ -861,6 +871,7 @@ class Cycle:
 
     def turn(self, *, budget=None, after_step=None):
         with coordinator_lock(self.base):
+            self.host_issue = None
             self.journal = Journal(self.base / "queue.sqlite")
             try:
                 self.journal.bind("controller", self.controller)
@@ -878,6 +889,8 @@ class Cycle:
                         j = self.journal.get(key)
                         if self.allowed is not None and j["source"] not in self.allowed:
                             break
+                        if self.host_issue and j["stage"] == "queued":
+                            break
                         if j["stage"] in ("delivered", "blocked") or key in attempted:
                             break
                         old = j["stage"]
@@ -886,6 +899,8 @@ class Cycle:
                                 self.step(j, Path(tmp))
                             steps += 1
                         except Unavailable as e:
+                            if isinstance(e, HostUnavailable):
+                                self.host_issue = str(e)
                             j.update(
                                 reason=str(e),
                                 trigger="next supported host wake after service recovery",
@@ -921,6 +936,7 @@ class Cycle:
                         break
                 return dict(
                     steps=steps,
+                    host_limitation=self.host_issue,
                     text_checkpoints=text_steps,
                     delivered=delivered,
                     outcome="delivered"

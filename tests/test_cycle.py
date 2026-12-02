@@ -241,7 +241,8 @@ class CycleTests(unittest.TestCase):
         class LostHost(BaseException):
             pass
 
-        def die(*args):
+        def die(role, context, folder):
+            (folder.parent / "result.json").touch()
             raise LostHost()
 
         self.worker.run = die
@@ -253,6 +254,24 @@ class CycleTests(unittest.TestCase):
         self.assertEqual(self.cycle.turn()["delivered"], [])
         self.worker.boot = ["bound-machine", "next-boot"]
         self.assertEqual(self.cycle.turn()["delivered"], [key])
+
+    def test_one_host_probe_per_wake_and_no_false_text(self):
+        from library_cycle import HostUnavailable
+
+        seed(self.dest)
+        calls = []
+
+        def unavailable(role, ctx, folder):
+            calls.append(ctx["book_version_id"])
+            raise HostUnavailable("synthetic sandbox unavailable")
+
+        self.worker.run = unavailable
+        result = self.cycle.turn()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(result["host_limitation"], "synthetic sandbox unavailable")
+        self.assertEqual(result["text_checkpoints"], 0)
+        self.assertEqual(result["delivered"], [])
+        self.assertTrue(all(j["next_page"] == 1 for j in self.rows()))
 
     def test_processing_orphan_and_healthy_inbox(self):
         root = ROOT / "tests/fixtures/v2"
