@@ -7,6 +7,7 @@ import json
 
 from cycle_store import Journal, coordinator_lock, encode
 from model_policy import EFFORT, MODEL
+from cycle_migration import visible_cursor
 
 
 DOT_LIMIT = 10
@@ -38,7 +39,12 @@ def plan_routes(jobs, controller, allowed=None):
     preferred = "codex_cloud" if count > DOT_LIMIT else "dot"
     actions = []
     for key, job in sorted(
-        eligible.items(), key=lambda item: (item[1]["stage"] == "queued", item[0])
+        eligible.items(), key=lambda item: (
+            item[1]["stage"] == "queued",
+            item[1].get("recovery_priority", 0),
+            int(item[1].get("legacy_queue_number") or 0),
+            item[0],
+        )
     ):
         route = job.get("dot_assignment")
         if route is None:
@@ -56,8 +62,11 @@ def plan_routes(jobs, controller, allowed=None):
                 id=key,
                 source=job["source"],
                 stage=job["stage"],
-                next_page=job.get("next_page", 1),
+                next_page=visible_cursor(job) or None,
                 checkpoint=job.get("checkpoint"),
+                recovery_reference=job.get("recovery_reference"),
+                queue_number=job.get("legacy_queue_number"),
+                audit_only=job.get("recovery_audit_only", False),
                 executor=executor,
                 action=action,
                 assignment=route,

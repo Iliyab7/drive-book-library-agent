@@ -136,6 +136,8 @@ class LocalDestination:
         return next((r for r in self.rows(tab) if next(iter(r.values())) == key), None)
 
     def upsert(self, tab, row):
+        if tab in (ACTIVE, DELIVERED):
+            raise ValueError("derived views are read-only")
         import hashlib
 
         key = str(next(iter(row.values())))
@@ -391,6 +393,8 @@ class GoogleDestination:
         return dict(zip(self.header(tab), row[0]))
 
     def upsert(self, tab, row):
+        if tab in (ACTIVE, DELIVERED):
+            raise ValueError("derived views are read-only")
         key = next(iter(row.values()))
         old = self.get(tab, key)
         header = self.header(tab)

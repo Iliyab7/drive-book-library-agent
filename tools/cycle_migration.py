@@ -13,6 +13,13 @@ from cycle_store import encode
 ARCHIVE = "صف پردازش پیش از ۲٫۳"
 
 
+def visible_cursor(job):
+    """A placeholder cursor from the importer is never a restart instruction."""
+    if job["stage"] in ("blocked", "recover_catalog") and not job.get("checkpoint"):
+        return job.get("verified_resume_page") or ""
+    return job.get("next_page", 1)
+
+
 def file_id(url):
     if not url:
         return None
@@ -72,6 +79,7 @@ def prepare(queue, runs, catalog, source_info, controller, normalized=()):
             updated=q.get("زمان به‌روزرسانی") or "legacy",
             last_event="migration_staged",
             legacy_status=q.get("وضعیت", ""),
+            legacy_queue_number=q.get("شمارهٔ صف", ""),
             trigger=reason,
             reason=reason,
         )
@@ -109,6 +117,8 @@ def prepare(queue, runs, catalog, source_info, controller, normalized=()):
         j["legacy_run_id"] = run.get("run_id")
         folder = file_id(book.get("folder_url") or q.get("پوشهٔ کار/خروجی"))
         checkpoint = run.get("checkpoint_url")
+        if checkpoint:
+            j["recovery_reference"] = checkpoint
         j["legacy"] = dict(
             folder=folder,
             checkpoint=checkpoint,
@@ -239,9 +249,9 @@ def view_requests(sheets, plan):
                         j["id"],
                         j["source"],
                         j["stage"],
-                        j.get("next_page", 1),
+                        visible_cursor(j),
                         j.get("external_owner") or j.get("worker") or j["owner"],
-                        cp.get("id", ""),
+                        cp.get("id") or j.get("recovery_reference", ""),
                         j.get("trigger") or j["stage"],
                         j["updated"],
                         j.get("source_name", ""),

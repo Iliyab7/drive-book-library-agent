@@ -16,7 +16,8 @@ from pypdf.errors import PdfReadError
 from book_pipeline import build_book
 from cycle_destination import CATALOG, EVENTS, REVIEWS, ROLES, RUNS, STATE
 from cycle_store import Journal, coordinator_lock, digest, encode, stamp
-from cycle_migration import file_id
+from cycle_migration import file_id, visible_cursor
+from batch_scope import read_scope
 
 
 class Unavailable(Exception):
@@ -55,12 +56,15 @@ class Cycle:
         self.folders = dest.folders
         self.runbook_commit = None
         self.allowed = None if allowed is None else frozenset(allowed)
+        self.bound_sources = self.allowed
 
     def sync(self):
         for seq, payload in self.journal.db.execute(
             "SELECT seq,payload FROM events WHERE synced=0 ORDER BY seq"
         ):
             j = json.loads(payload)
+            if self.allowed is not None and j["source"] not in self.allowed:
+                raise ValueError("pending journal event outside authorized batch")
             key, stage = j["id"], j["stage"]
             rid = j.get("run_id") or "cycle-" + key
             eid = f"{rid}:{j['sequence']}"
@@ -109,7 +113,7 @@ class Cycle:
                     input_sha256=j["sha"],
                     stage=stage,
                     owner=worker,
-                    checkpoint_url=self.dest.url(cp["id"]) if cp else "",
+                    checkpoint_url=self.dest.url(cp["id"]) if cp else j.get("recovery_reference", ""),
                     next_action=j.get("trigger") or action,
                     last_progress_at=j.get("last_text_at", ""),
                     artifact_revision=j.get("revision", ""),
@@ -136,9 +140,9 @@ class Cycle:
                         book_version_id=key,
                         input_file_id=j["source"],
                         stage=stage,
-                        next_page=j.get("next_page", 1),
+                        next_page=visible_cursor(j),
                         worker_reference=worker,
-                        checkpoint=cp.get("id", ""),
+                        checkpoint=cp.get("id") or j.get("recovery_reference", ""),
                         next_action=j.get("trigger") or action,
                         updated=j["updated"],
                         revision=j.get("revision", ""),
@@ -281,6 +285,8 @@ class Cycle:
 
     def step(self, j, tmp):
         stage = j["stage"]
+        if j.get("recovery_audit_only"):
+            raise Hold("read-only recovery requires independent evidence before release")
         if j.get("external_owner") or j["owner"] != self.controller:
             raise Hold("worker ownership is external or unknown")
         if stage == "recover_catalog":
@@ -895,9 +901,19 @@ class Cycle:
                     "INSERT OR REPLACE INTO binding(name,value) VALUES ('last_github_check',?)",
                     (encode(dict(commit=self.runbook_commit, checked_at=stamp())),),
                 )
-        for row in self.dest.rows(STATE):
-            self.journal.restore(json.loads(row["record_json"]))
+        jobs, self.allowed, pinned = read_scope(self.dest, self.bound_sources)
+        if pinned is not None:
+            versions = {j["source"]: j["id"] for j in jobs if j["source"] in pinned}
+            for (payload,) in self.journal.db.execute("SELECT payload FROM jobs"):
+                old = json.loads(payload)
+                if old["source"] in pinned and versions[old["source"]] != old["id"]:
+                    raise ValueError("different local version for pinned source")
+        for job in jobs:
+            if self.allowed is None or job["source"] in self.allowed:
+                self.journal.restore(job)
         self.sync()
+        if pinned is not None:
+            return  # All pinned IDs are already accounted for. Do not discover extra books.
         self.reconcile_processing()
         self.discover()
         self.sync()
@@ -913,7 +929,7 @@ class Cycle:
                 for key in ids:
                     while budget is None or steps < budget:
                         j = self.journal.get(key)
-                        if j.get("dot_assignment"):
+                        if j.get("dot_assignment") or j.get("recovery_audit_only"):
                             break
                         if self.allowed is not None and j["source"] not in self.allowed:
                             break

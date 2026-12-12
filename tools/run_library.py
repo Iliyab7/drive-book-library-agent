@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from batch_scope import read_scope, read_state
 
 from cycle_destination import ACTIVE, CATALOG, GoogleDestination, RUNS, STATE
 from cycle_migration import ARCHIVE, file_id, prepare, view_requests
@@ -121,12 +122,17 @@ def exact_batch(cycle, keys):
     if not keys or len(keys) != len(set(keys)):
         raise ValueError("expected nonempty unique version IDs")
     pending = []
+    jobs, allowed, pinned = read_scope(cycle.dest, cycle.allowed)
+    if pinned is not None and set(keys) != {j["id"] for j in jobs if j["source"] in pinned}:
+        raise ValueError("batch keys must match the complete pinned cohort")
     for key in keys:
         row = cycle.dest.get(STATE, key)
         if not row:
             pending.append([key, "missing"])
             continue
-        j = json.loads(row["record_json"])
+        j = read_state(row)
+        if allowed is not None and j["source"] not in allowed:
+            raise ValueError("batch outside authorized lane")
         if j["stage"] != "delivered":
             pending.append([key, j["stage"]])
             continue
@@ -145,8 +151,9 @@ def adopt(cycle, record):
     row = cycle.dest.get(STATE, key)
     if not row:
         raise ValueError("recovery ID absent")
-    j = json.loads(row["record_json"])
-    if cycle.allowed is not None and j["source"] not in cycle.allowed:
+    j = read_state(row)
+    _, allowed, _ = read_scope(cycle.dest, cycle.allowed)
+    if allowed is not None and j["source"] not in allowed:
         raise ValueError("outside authorized lane")
     if j["stage"] != "blocked" or record["source"] != j["source"] or record["sha"] != j["sha"]:
         raise ValueError("blocked version/source mismatch")
