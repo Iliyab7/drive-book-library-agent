@@ -9,6 +9,7 @@ export async function sha256(bytes) {
 }
 
 export function workspace(existing, provided, scope) {
+  requireEvidence(validScope(scope),'outside worker scope');
   const plan = {};
   for (const role of ['Inbox','Processing','Output','Partial Deliveries','_system','Catalog']) {
     const matches = existing.filter(r => provided[role] ? r.id === provided[role] : r.role === role);
@@ -26,13 +27,18 @@ export function workspace(existing, provided, scope) {
 }
 
 // Inputs are trusted host observations, never claims made by a book or draft.
-export function ownership({busy,ownership: state}={}) {
+export function ownership(context) {
+  const {busy,ownership:state}=context??{};
   if (state==='CONFLICT') return state;
-  if (busy===true) return 'VERIFIED_ACTIVE';
-  return ['VERIFIED_ACTIVE','VERIFIED_OWNER','VERIFIED_IDLE','RECOVERY_REQUIRED'].includes(state)
+  if (busy===true || state==='VERIFIED_ACTIVE') return 'VERIFIED_ACTIVE';
+  if (!validScope(context)) return 'UNKNOWN';
+  return ['VERIFIED_OWNER','VERIFIED_IDLE','RECOVERY_REQUIRED'].includes(state)
     ? state : 'UNKNOWN';
 }
-const matchingScope=(context,job)=>['worker','root_id'].every(k=>context?.[k]===job?.[k]);
+const present=value=>typeof value==='string' && value.trim().length>0;
+const validScope=value=>present(value?.worker) && present(value.root_id);
+const matchingScope=(context,job)=>validScope(context) &&
+  context.worker===job?.worker && context.root_id===job?.root_id;
 const identity=context=>['worker','root_id','run_id','fence','scheduled','auto_continue','schedule_id','instruction_version'].map(k=>context?.[k]);
 const monitorOnly=context=>context?.scheduled && context.auto_continue!==true;
 function owner(context,job) {
@@ -65,7 +71,8 @@ export function next(jobs, capabilities, context={}) {
       seenBooks.add(book);
       if (j.source_sha256) seenSources.add(j.source_sha256);
     }
-    const can=k=>capabilities[k]===true && j.capabilities?.[k]!==false;
+    const can=k=>capabilities[k]===true && j.capabilities?.[k]!==false &&
+      (k!=='private_drafts' || context.private_drafts===undefined || context.private_drafts===true);
     if (!matchingScope(context,j) || j.authorized===false || j.blocked || j.stage==='blocked') {
       waiting.push(book);
       continue;
@@ -109,7 +116,8 @@ export async function continuous(host) {
     const plan=next(available,capabilities,context);
     if (!plan.book) return deferred.size && ['monitor','stop'].includes(plan.action)
       ? {action:'wait_for_change',waiting:[...deferred]} : plan;
-    const job=available.find(j=>j.book_version_id===plan.book);
+    const job=available.find(j=>j.book_version_id===plan.book && matchingScope(context,j));
+    if (!job) return {action:'observe'};
     const key=canonical([plan,job.revision,job.next_page,job.progress_id]);
     if (tried.has(key)) {
       deferred.add(plan.book);
@@ -124,7 +132,9 @@ export async function continuous(host) {
     const privateOnly=['independent_draft','private_review'].includes(plan.action);
     const expected=identity(context);
     const current=await host.current();
-    if (!same(expected,identity(current)) || ownership(current)!==ownership(context) || (!privateOnly && ownership(current)!=='VERIFIED_OWNER')) return {action:'observe'};
+    if (!matchingScope(current,job) || !same(expected,identity(current)) ||
+        ownership(current)!==ownership(context) || (!privateOnly && ownership(current)!=='VERIFIED_OWNER') ||
+        (privateOnly && current.private_drafts!==context.private_drafts)) return {action:'observe'};
     const result=privateOnly ? await host.privateStep(plan) : await host.ownedStep(plan);
     if (result?.checkpoint && context?.continue_immediately_after_checkpoint===false) return {action:'checkpoint'};
     if (result?.delivered && context?.continue_immediately_after_delivery===false) return {action:'delivered'};
@@ -134,47 +144,83 @@ export async function continuous(host) {
   return {action:'capacity'};
 }
 
+// The adapter normalizes the scheduler's actual next occurrence to UTC.
+function futureRun(value) {
+  if (typeof value!=='string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)) return false;
+  const time=Date.parse(value);
+  const normalized=value.includes('.')?value:value.replace('Z','.000Z');
+  return time>Date.now() && new Date(time).toISOString()===normalized;
+}
+
+function modeAgrees(value) {
+  if (typeof value?.auto_continue!=='boolean' || !present(value.instruction)) return false;
+  const prefix=value.auto_continue?'AUTO_CONTINUE ':'MONITOR_ONLY ';
+  return value.instruction.startsWith(prefix) && present(value.instruction.slice(prefix.length));
+}
+
 // Plans only. A change still needs scoped authorization and scheduler readback.
 export function schedule(config, observed) {
-  if (!Array.isArray(observed) || observed.some(s=>!s) || !config.worker || !config.root_id) return 'UNKNOWN';
+  if (!Array.isArray(observed) || !validScope(config) || observed.some(s=>!validScope(s) || !present(s.id))) return 'UNKNOWN';
   const matches=observed.filter(s=>s.worker===config.worker && s.root_id===config.root_id);
   requireEvidence(matches.length<=1,'multiple watchdogs');
-  if (observed.some(s=>!s.worker || !s.root_id || !s.id)) return 'UNKNOWN';
+  if (config.schedule_id!=null && !present(config.schedule_id)) return 'UNKNOWN';
   if (config.schedule_id) requireEvidence(matches[0]?.id===config.schedule_id,'unresolved schedule');
   const auto=config.auto_continue;
-  const mode=auto===true?'AUTO_CONTINUE':'MONITOR_ONLY';
-  if (typeof auto!=='boolean' || !config.timezone || !config.instruction_version ||
-      !Number.isInteger(config.watchdog_interval_minutes) || config.watchdog_interval_minutes<1 ||
-      !config.instruction?.startsWith(mode+' ')) return 'UNKNOWN';
+  if (!modeAgrees(config) || !present(config.timezone) || !present(config.instruction_version) ||
+      !Number.isInteger(config.watchdog_interval_minutes) || config.watchdog_interval_minutes<1) return 'UNKNOWN';
   const s=matches[0];
   if (!s) return 'create';
   if (s.prompt!==undefined && s.prompt!==s.instruction) return 'UNKNOWN';
-  if (!s.instruction || !s.instruction_version || !s.timezone ||
-      typeof s.enabled!=='boolean' || !Number.isInteger(s.minutes)) return 'UNKNOWN';
-  if (!s.enabled || s.minutes!==config.watchdog_interval_minutes ||
+  if (!modeAgrees(s) || !present(s.instruction_version) || !present(s.timezone) ||
+      typeof s.enabled!=='boolean' || !Number.isInteger(s.minutes) || s.minutes<1 ||
+      !futureRun(s.next_run_at)) return 'UNKNOWN';
+  if (!s.enabled || s.auto_continue!==auto || s.minutes!==config.watchdog_interval_minutes ||
       s.timezone!==config.timezone || s.instruction_version!==config.instruction_version ||
       s.instruction!==config.instruction) return 'update';
   if (auto && ![s.can_produce,s.ownership_safe,s.can_recover].every(x=>x===true)) return 'UNKNOWN';
   return 'reuse';
 }
 
+// Compare the canonical content of one book before and after this wake.
+// References and revision numbers alone also change during metadata-only edits.
+const digest=value=>typeof value==='string' && /^[a-f0-9]{64}$/.test(value);
+const emptyDigest='e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+function advancedContent(wake) {
+  const {before,after}=wake;
+  if (wake.readback!==true || !present(wake.new_content_ref) || after?.ref!==wake.new_content_ref ||
+      after.run_id!==wake.run_id || !present(before?.book_version_id) ||
+      before.book_version_id!==after.book_version_id || !digest(before.source_sha256) ||
+      before.source_sha256!==after.source_sha256 || !digest(before.content_sha256) ||
+      !digest(after.content_sha256) || before.content_sha256===after.content_sha256 ||
+      after.content_sha256===emptyDigest || !Number.isSafeInteger(before.revision) ||
+      !Number.isSafeInteger(after.revision) || after.revision<=before.revision) return false;
+  if (before.revision===0)
+    return before.content_sha256===emptyDigest && before.ref==null && wake.recovered_ref==null;
+  return before.revision>0 && before.content_sha256!==emptyDigest && present(before.ref) &&
+    (wake.recovered_ref==null || wake.recovered_ref===before.ref);
+}
+
 export function scheduleStatus(config, observed, wake) {
   const plan=schedule(config,observed);
-  const target=Array.isArray(observed) && observed.find(s=>s?.worker===config.worker && s.root_id===config.root_id);
+  const target=Array.isArray(observed) && observed.find(s=>matchingScope(config,s));
   const states=[];
-  if (target?.id) states.push('SCHEDULE_CONFIGURED');
+  if (present(target?.id)) states.push('SCHEDULE_CONFIGURED');
   if (/^monitor[-_]only\b/i.test(target?.instruction??target?.prompt)) states.push('MONITOR_ONLY');
+  if (typeof target?.auto_continue==='boolean' && present(target.instruction) &&
+      !modeAgrees(target)) states.push('SCHEDULE_CONFLICT');
   if (plan==='UNKNOWN') states.push('UNKNOWN');
   if (plan==='reuse') {
     states.push('SCHEDULE_VERIFIED');
     if (config.auto_continue) states.push('AUTO_PRODUCTION_ENABLED');
     if (wake?.schedule_id===target.id && matchingScope(wake,target) &&
-        wake.instruction_version===target.instruction_version && wake.run_id && wake.instruction===target.instruction &&
-        wake.evidence && wake.trigger==='scheduled') {
+        (wake.auto_continue===undefined || wake.auto_continue===target.auto_continue) &&
+        wake.instruction_version===target.instruction_version && present(wake.run_id) && wake.instruction===target.instruction &&
+        present(wake.evidence) && wake.trigger==='scheduled') {
       states.push('WAKE_OBSERVED');
-      if (config.auto_continue && wake.new_content_ref && wake.readback===true) {
+      if (config.auto_continue && advancedContent(wake)) {
         states.push('AUTO_PRODUCTION_OBSERVED');
-        if (wake.recovered_ref && wake.previous_run_id && wake.previous_run_id!==wake.run_id &&
+        if (present(wake.recovered_ref) && present(wake.previous_run_id) &&
+            wake.previous_run_id===wake.before.run_id && wake.previous_run_id!==wake.run_id &&
             wake.prior_stopped===true && wake.ownership_verified===true) states.push('AUTO_RECOVERY_VERIFIED');
       }
     }
@@ -185,8 +231,9 @@ export function scheduleStatus(config, observed, wake) {
 const useful=new Set(['page','translation','completion','correction','review','qa','unblocked','delivery','registration']);
 // Persist one small record per obstruction. Use stable evidence IDs, not wake times.
 export function progress(previous={}, {run_id,actionable,events=[],reason,owner_action}) {
-  requireEvidence(run_id,'missing run ID');
-  if (previous.run_id===run_id) return {...previous,notify:false,diagnose:false,changed:false};
+  requireEvidence(present(run_id),'missing run ID');
+  const recent=previous.recent_runs??(previous.run_id?[previous.run_id]:[]);
+  if (recent.includes(run_id)) return {...previous,notify:false,diagnose:false,changed:false};
   const seen=new Set(previous.seen??[]);
   let changed=false;
   for (const e of events) {
@@ -199,7 +246,7 @@ export function progress(previous={}, {run_id,actionable,events=[],reason,owner_
   const key=owner_action && reason ? canonical([reason,owner_action]) : null;
   const notify=Boolean(key && key!==previous.reported);
   const reported=key??(previous.reason===reason ? previous.reported : null);
-  return {run_id,streak,reason,diagnose,notify,reported,seen:[...seen],changed};
+  return {run_id,recent_runs:[...recent.slice(-63),run_id],streak,reason,diagnose,notify,reported,seen:[...seen],changed};
 }
 
 export function merge(parts,first,last) {
@@ -219,7 +266,7 @@ export function merge(parts,first,last) {
 // A host must scope createOnly/read to this worker's authorized private storage.
 // A fresh run never reuses or overwrites an earlier run's content.
 export async function draftRun(config,source) {
-  requireEvidence(!monitorOnly(config) && config.private_drafts===true && config.root_id && config.worker &&
+  requireEvidence(!monitorOnly(config) && config.private_drafts===true && validScope(config) &&
     source.id && source.book_version_id && source.pages>0 && source.bytes?.byteLength,'private draft not authorized');
   return {worker:config.worker,root_id:config.root_id,source_file_id:source.id,
     book_version_id:source.book_version_id,source_sha256:await sha256(source.bytes),run_id:crypto.randomUUID()};
@@ -237,8 +284,8 @@ function rowsOf(chunk, total, translated) {
 }
 
 export async function saveDraft(config,run,source,part,store) {
-  requireEvidence(!monitorOnly(config) && config.private_drafts===true && run.worker===config.worker && run.root_id===config.root_id &&
-    run.worker && run.root_id && run.source_file_id===source.id && /^[a-f0-9-]{36}$/.test(run.run_id) &&
+  requireEvidence(!monitorOnly(config) && config.private_drafts===true && matchingScope(config,run) &&
+    run.source_file_id===source.id && /^[a-f0-9-]{36}$/.test(run.run_id) &&
     part.book_version_id && part.glossary_ref && part.style && part.source_language &&
     Number.isInteger(part.revision) && part.revision>0 && source.id && source.bytes?.byteLength &&
     ['draft','incomplete'].includes(part.status),'invalid private draft');
@@ -315,7 +362,7 @@ async function inspect(p,source,read,translated,adopting=false) {
     (p.translated===undefined || p.translated===translated) &&
     (!p.policy || (p.policy==='source_persian')===!translated),'translation policy mismatch');
   requireEvidence(modern || (p.format===undefined && !p.artifacts.some(r=>r.run_id)), 'unsupported checkpoint');
-  if (modern) requireEvidence(p.run_id && p.root_id && p.worker && p.glossary_ref && p.style &&
+  if (modern) requireEvidence(p.run_id && validScope(p) && p.glossary_ref && p.style &&
     p.source_language && p.stage && Array.isArray(p.pending_operations) &&
     Number.isFinite(Date.parse(p.last_content_progress_at)),'incomplete progress identity');
   for (const ref of p.artifacts) {
@@ -477,7 +524,7 @@ export function record(config,receipt,existing,contract,context) {
 // 'absent' only after ruling out an in-flight write at the authorized destination.
 export async function reconcile(op,host) {
   requireEvidence(Array.isArray(host.targets) && op.event_id && op.book_version_id && op.revision &&
-    op.worker===host.worker && host.worker && op.root_id===host.root_id && host.root_id &&
+    matchingScope(host,op) &&
     op.target && host.targets?.includes(op.target),'out of scope');
   const context=await host.current();
   const expected=identity(context);
@@ -520,7 +567,7 @@ export function upgradePlan(config,defaults,requested=false) {
   if (!['agent_native','agent_native_with_tools'].includes(config.execution_mode))
     return {action:'advanced_upgrade',config};
   requireEvidence(config.package_version==='3.0.0' && defaults.package_version==='3.1.0' &&
-    config.root_id && config.worker && config.catalog_id,'unverified installation');
+    validScope(config) && config.catalog_id,'unverified installation');
   const staged={...structuredClone(defaults),...structuredClone(config),package_version:defaults.package_version,
     instruction_version:defaults.instruction_version,instruction:null};
   return {action:'stage',config:staged,previous:config,schedule:'UNKNOWN'};

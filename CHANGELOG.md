@@ -2,6 +2,7 @@
 
 ## 3.1.0
 
+- Require real worker and root IDs, verified scheduling mode and next occurrence, and new content after recovery. Deduplicate recent run IDs and document private draft permission and monitor upgrades.
 - Keep Agent Native as the default. Separate private, recoverable drafts from fenced shared mutations. Continue immediately across checkpoints and deliveries.
 - Check watchdog intent and distinguish observed recovery from configuration. Diagnose stalled attempts and suppress repeated reports.
 - Reconcile uncertain transfers, preserve pending work and report observed costs and throughput separately from drafts.

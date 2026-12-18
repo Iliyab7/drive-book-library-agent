@@ -8,13 +8,13 @@ import {next,workspace,schedule,sha256,merge,resume,roles,check,record,report} f
 const read=path=>readFileSync(new URL('../'+path,import.meta.url));
 const contract=JSON.parse(read('standards/output.json'));
 const config={...JSON.parse(read('templates/config.example.json')),root_id:'root',catalog_id:'sheet'};
-const owner={ownership:'VERIFIED_OWNER'};
-const scopedOwner={...owner,worker:config.worker,root_id:config.root_id};
+const scope={worker:config.worker,root_id:config.root_id};
+const owner={...scope,ownership:'VERIFIED_OWNER'};
 Object.assign(config,{timezone:'UTC',instruction:'AUTO_CONTINUE synthetic instruction'});
-const scheduled={...config,id:'s',enabled:true,ownership_safe:true,can_produce:true,can_recover:true};
+const scheduled={...config,id:'s',next_run_at:new Date(Date.now()+1800000).toISOString(),enabled:true,ownership_safe:true,can_produce:true,can_recover:true};
 const caps={read:true,save:true,move:true,catalog:true,readback:true,independentReview:true,
   independentQA:true,screen:true,print:true};
-const book=(id,stage='queued')=>({book_version_id:id,stage,translated:true});
+const book=(id,stage='queued')=>({...scope,book_version_id:id,stage,translated:true});
 const source={id:'pdf',bytes:read('tests/fixtures/v2/nonfa.pdf'),pages:3};
 const hash=await sha256(source.bytes);
 const bytes=s=>Buffer.from(JSON.stringify(s));
@@ -104,14 +104,14 @@ test('mock Drive move and reopen, reconcile interrupted upload',async()=>{
 });
 test('mock Sheets register and reopen without changing prior row',()=>{
   const rows=[{receipt_id:'old',number:'004'}];
-  for(let i=0;i<2;i++) if(record(config,receipt,structuredClone(rows),contract,scopedOwner)==='register_once') rows.push({...receipt,verified_pages:3});
+  for(let i=0;i<2;i++) if(record(config,receipt,structuredClone(rows),contract,owner)==='register_once') rows.push({...receipt,verified_pages:3});
   assert.equal(rows.length,2);
   assert.equal(rows[0].number,'004');
   assert.deepEqual(rows[1],{...receipt,verified_pages:3});
 });
 test('receipt conflict and incomplete inventory rejected',()=>{
-  assert.throws(()=>record(config,receipt,[{...receipt,folder_id:'other'}],contract,scopedOwner));
-  assert.throws(()=>record(config,{...receipt,hashes:{'original.pdf':hash}},[],contract,scopedOwner));
+  assert.throws(()=>record(config,receipt,[{...receipt,folder_id:'other'}],contract,owner));
+  assert.throws(()=>record(config,{...receipt,hashes:{'original.pdf':hash}},[],contract,owner));
 });
 test('independent review and QA',async()=>{
   assert.equal(await check(contract,job,files,review,qa),'delivery_pending');
@@ -134,7 +134,7 @@ test('partial needs explicit permission and identical gaps',async()=>{
   const limited=r=>({...r,verdict:'pass_with_limitations',accepted_gaps:gaps});
   assert.equal(await check(contract,{...job,gaps},files,limited(review),limited(qa)),'blocked');
   assert.equal(await check(contract,{...job,gaps,allow_partial:true},files,limited(review),limited(qa)),'delivery_pending');
-  assert.equal(record({...config,allow_partial:true},{...receipt,gaps,status:'partial_delivery'},[],contract,scopedOwner),'register_once');
+  assert.equal(record({...config,allow_partial:true},{...receipt,gaps,status:'partial_delivery'},[],contract,owner),'register_once');
 });
 for(const size of [1,5,10,11,50,100]) test('continuous execution simulation '+size,()=>{
   const jobs=Array.from({length:size},(_,i)=>book(String(i)));

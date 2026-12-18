@@ -194,10 +194,11 @@ test('private callback is separate from shared writes even on repeated wakes',as
   assert.deepEqual(privateJobs,['a','b']);
 });
 const timer={worker:config.worker,root_id:config.root_id,id:'one',enabled:true,minutes:30,
+  auto_continue:true,next_run_at:new Date(Date.now()+1800000).toISOString(),
   timezone:config.timezone,instruction:config.instruction,instruction_version:config.instruction_version,
   can_produce:true,ownership_safe:true,can_recover:true};
 test('active 30-minute monitor does not satisfy automatic production',()=>{
-  const only={...timer,instruction:'MONITOR_ONLY no production'};
+  const only={...timer,auto_continue:false,instruction:'MONITOR_ONLY no production'};
   const r=scheduleStatus(config,[only]);
   assert.equal(r.plan,'update');
   assert(r.states.includes('MONITOR_ONLY'));
@@ -225,13 +226,17 @@ test('never create a replacement for an unresolved bound or duplicate watchdog',
   for(const observed of [[],[{...timer,worker:'foreign'}],[{...timer,id:'other'}],[timer,timer]])
     assert.throws(()=>schedule(c,observed));
 });
+const before={ref:'p1',book_version_id:'a',source_sha256:hash,run_id:'r1',revision:1,
+  content_sha256:await sha256(encode([row(1)]))};
+const after={...before,ref:'segment',run_id:'r2',revision:2,
+  content_sha256:await sha256(encode([row(1),row(2)]))};
 test('verified schedule, wake, new bytes and verified recovery have separate evidence',()=>{
   const wake={...scope,instruction_version:timer.instruction_version,trigger:'scheduled',schedule_id:'one',run_id:'r2',instruction:timer.instruction,evidence:'trace'};
   const states=w=>scheduleStatus(config,[timer],w).states;
   assert.deepEqual(states(),['SCHEDULE_CONFIGURED','SCHEDULE_VERIFIED','AUTO_PRODUCTION_ENABLED']);
   assert.equal(states(wake).at(-1),'WAKE_OBSERVED');
   assert.deepEqual(states({...wake,schedule_id:'wrong'}),states());
-  const wrote={...wake,new_content_ref:'segment',readback:true};
+  const wrote={...wake,before,after,new_content_ref:'segment',readback:true};
   assert.equal(states(wrote).at(-1),'AUTO_PRODUCTION_OBSERVED');
   assert.equal(states({...wrote,recovered_ref:'p1',prior_stopped:true,ownership_verified:true,
     previous_run_id:'r1'}).at(-1),'AUTO_RECOVERY_VERIFIED');
@@ -418,7 +423,7 @@ test('private review, explicit monitor and exhausted host never trigger shared p
 });
 test('wake observations must match the configured worker, root and version',()=>{
   const wake={...scope,instruction_version:timer.instruction_version,trigger:'scheduled',schedule_id:'one',run_id:'r2',instruction:timer.instruction,evidence:'trace',
-    new_content_ref:'new',readback:true,recovered_ref:'p1',prior_stopped:true,ownership_verified:true,previous_run_id:'r1'};
+    before,after,new_content_ref:after.ref,readback:true,recovered_ref:'p1',prior_stopped:true,ownership_verified:true,previous_run_id:'r1'};
   for(const key of ['root_id','worker','instruction_version']){
     const {states}=scheduleStatus(config,[timer],{...wake,[key]:'other'});
     assert(!states.includes('AUTO_RECOVERY_VERIFIED'));
@@ -573,4 +578,114 @@ test('checkpoint caller cannot downgrade the stored language requirement',async(
   const store=memory(),ref=await save(store,[row(1)]);
   const {checkpoint}=await adopt(store,[ref]);
   await assert.rejects(resume(checkpoint,source,store.read,false),/policy mismatch/);
+});
+
+test('matching missing, null, blank or non-string identities never authorize an operation',async()=>{
+  for (const key of ['worker','root_id','both']) {
+    for (const value of [undefined,null,'','  \t',false,42]) {
+      const bad=key==='both'?{worker:value,root_id:value}:{[key]:value};
+      const context={...owner,...bad}, task={...job,...bad};
+      assert.equal(ownership(context),'UNKNOWN');
+      assert.equal((await continuous({
+        capacity:()=>true,current:()=>context,
+        snapshot:()=>({context,jobs:[task],capabilities:caps}),
+        ownedStep:()=>assert.fail('shared write'),privateStep:()=>assert.fail('unbound private storage')
+      })).action,'wait_for_change');
+      assert.throws(()=>workspace([],{},context));
+      await assert.rejects(consolidate(task,source,()=>assert.fail(),true,context),/owner/);
+      assert.throws(()=>record({...config,...bad},{...receipt,...bad},[],contract,context),/owner/);
+      assert.equal(schedule({...config,...bad},[{...timer,...bad}]),'UNKNOWN');
+    }
+  }
+});
+
+test('missing, expired and invalid next occurrences never verify or enable a schedule',()=>{
+  for (const next_run_at of [undefined,null,'',' ',42,'tomorrow','2020-01-01T00:00:00Z',
+    '2099-01-01T12:00:00','2099-02-31T12:00:00Z']) {
+    const result=scheduleStatus(config,[{...timer,next_run_at}]);
+    assert.deepEqual(result,{plan:'UNKNOWN',states:['SCHEDULE_CONFIGURED','UNKNOWN']});
+  }
+});
+
+test('observed mode must be an explicit Boolean consistent with the effective instruction',()=>{
+  for (const auto_continue of [undefined,null,false,'true',1]) {
+    const result=scheduleStatus(config,[{...timer,auto_continue}]);
+    assert.equal(result.plan,'UNKNOWN');
+    assert(!result.states.includes('SCHEDULE_VERIFIED'));
+    assert(!result.states.includes('AUTO_PRODUCTION_ENABLED'));
+  }
+  assert.equal(schedule(config,[{...timer,instruction:'MONITOR_ONLY report'}]),'UNKNOWN');
+});
+
+test('authorized monitor migration updates one bound ID and requires fresh readback',()=>{
+  const desired={...config,schedule_id:timer.id};
+  const existing=[{...timer,auto_continue:false,instruction:'MONITOR_ONLY report'}];
+  assert.equal(scheduleStatus(desired,existing).plan,'update');
+  const stale=structuredClone(existing);
+  Object.assign(existing[0],{auto_continue:true,instruction:desired.instruction});
+  assert.equal(scheduleStatus(desired,stale).states.at(-1),'MONITOR_ONLY');
+  assert.equal(existing.length,1);
+  assert.equal(existing[0].id,desired.schedule_id);
+  assert.equal(scheduleStatus(desired,structuredClone(existing)).states.at(-1),'AUTO_PRODUCTION_ENABLED');
+});
+
+test('A B A counts twice even after serialization, diagnosis needs C and history stays bounded',()=>{
+  const step=(state,run_id)=>progress(JSON.parse(JSON.stringify(state)),{run_id,actionable:true});
+  const two=['A','B','A'].reduce(step,{});
+  assert.equal(two.streak,2);
+  assert.equal(two.diagnose,false);
+  const three=step(two,'C');
+  assert.equal(three.streak,3);
+  assert.equal(three.diagnose,true);
+  const reset=progress(three,{run_id:'D',actionable:true,events:[{kind:'page',id:'1',evidence:'saved'}]});
+  assert.equal(step(reset,'B').streak,0);
+  assert.equal(step({run_id:'old',streak:1},'old').streak,1);
+  const many=Array.from({length:300},(_,i)=>String(i)).reduce(step,{});
+  assert.equal(many.recent_runs.length,64);
+  assert.equal(step(many,'236').streak,300);
+});
+
+const recoveryWake={...scope,trigger:'scheduled',schedule_id:timer.id,run_id:'r2',
+  instruction:timer.instruction,instruction_version:timer.instruction_version,evidence:'trace',
+  new_content_ref:after.ref,recovered_ref:before.ref,previous_run_id:'r1',prior_stopped:true,
+  ownership_verified:true,readback:true,before,after};
+const observedStates=patch=>scheduleStatus(config,[timer],{...recoveryWake,...patch}).states;
+test('readback flag, same reference, rename and metadata-only revisions cannot prove progress',()=>{
+  for (const patch of [{before:undefined,after:undefined},{after:undefined,new_content_ref:'p1'},
+    {after:{...after,content_sha256:before.content_sha256}},
+    {after:{...after,ref:'p1',content_sha256:before.content_sha256},new_content_ref:'p1'},
+    {after:{...after,content_sha256:'different'}},{readback:false},{recovered_ref:'foreign'},
+    {after:{...after,book_version_id:'other'}},{after:{...after,source_sha256:'0'.repeat(64)}},
+    {after:{...after,run_id:'r1'}},{after:{...after,revision:1}},{after:{...after,revision:'2'}}]) {
+    assert.equal(observedStates(patch).at(-1),'WAKE_OBSERVED');
+  }
+});
+test('a later revision of the same stable ID with genuinely different bytes proves recovery',()=>{
+  assert.equal(observedStates({after:{...after,ref:before.ref},new_content_ref:before.ref}).at(-1),'AUTO_RECOVERY_VERIFIED');
+  for(const patch of [{ownership_verified:false},{prior_stopped:false},{previous_run_id:'foreign'}])
+    assert.equal(observedStates(patch).at(-1),'AUTO_PRODUCTION_OBSERVED');
+});
+test('first creation needs an explicit empty baseline and cannot imply recovery',async()=>{
+  const initial={...before,revision:0,ref:null,content_sha256:await sha256(Buffer.alloc(0))};
+  assert.equal(observedStates({before:initial,recovered_ref:null}).at(-1),'AUTO_PRODUCTION_OBSERVED');
+  assert.equal(observedStates({before:initial}).at(-1),'WAKE_OBSERVED');
+});
+test('schedule status distinguishes contradictory evidence from a consistent monitor',()=>{
+  const flags=patch=>scheduleStatus(config,[{...timer,...patch}]).states;
+  assert(flags({auto_continue:false}).includes('SCHEDULE_CONFLICT'));
+  assert(!flags({auto_continue:false,instruction:'MONITOR_ONLY observe'}).includes('SCHEDULE_CONFLICT'));
+  assert(!observedStates({auto_continue:false}).includes('WAKE_OBSERVED'));
+});
+test('private grant must survive staging and be valid at execution time',async()=>{
+  assert.equal(template.private_drafts,false);
+  const old={...config,package_version:'3.0.0'};
+  assert.equal(upgradePlan(old,template,true).config.private_drafts,true);
+  delete old.private_drafts;
+  assert.equal(upgradePlan(old,template,true).config.private_drafts,false);
+  const context={...ctx('UNKNOWN'),private_drafts:true};
+  const revoked={...context,private_drafts:false};
+  assert.equal(next([job],caps,revoked).action,'wait_for_change');
+  const result=await continuous({capacity:()=>true,snapshot:()=>({context,jobs:[job],capabilities:caps}),
+    current:()=>revoked,privateStep:()=>assert.fail('grant withdrawn'),ownedStep:()=>assert.fail()});
+  assert.equal(result.action,'observe');
 });

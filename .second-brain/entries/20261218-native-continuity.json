@@ -2,8 +2,8 @@
   "schema_version": 1,
   "id": "20261218-native-continuity",
   "title": "Separate independent drafts from shared writes",
-  "decisions": ["Verify ownership at shared operations. Compare the effective watchdog instruction. Preserve newer pending effects when reverting damaged content."],
-  "evidence": ["acceptance/CONTINUITY.md", "evidence/continuity-pilot.json"],
+  "decisions": ["Verify ownership at shared operations with nonblank IDs. Require an observed future occurrence and changed content on a later revision for automatic recovery. Compare the effective watchdog instruction. Preserve newer pending effects when reverting damaged content."],
+  "evidence": ["acceptance/CONTINUITY.md", "evidence/continuity-pilot.json", "tests/test_private_resume.py"],
   "next_actions": ["Observe authorized live recovery and production across multiple wakes before making throughput claims."],
   "private_memory_sync": "unsynced"
 }
