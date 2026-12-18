@@ -1,0 +1,16 @@
+{
+  "dispatch_mode": "codex_scheduled_worker",
+  "execution_mode": "codex_scheduled_worker",
+  "host_mode": "single_persistent_host",
+  "worker_command": ["codex"],
+  "watchdog_interval_minutes": 30,
+  "on_empty": "monitor",
+  "max_seconds": 1500,
+  "reserve_seconds": 90,
+  "pages_per_chunk": 8,
+  "processors": 1,
+  "parallel_books": 1,
+  "allow_partial": false,
+  "glossary": {},
+  "style": "Preserve the complete meaning, physical source mapping and natural Persian."
+}

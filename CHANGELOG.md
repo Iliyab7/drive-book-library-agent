@@ -1,0 +1,9 @@
+# Changelog
+
+## 2.5.0 · release candidate
+
+- Added the opt-in codex_scheduled_worker entry point, scoped Google setup, native scheduling payload and persistent host polling.
+- Added bounded parallel drafts, verified incremental content checkpoints, recovery and delivery receipts, catalog imports, independent partial delivery gates and local performance reporting.
+- Added Chromium discovery and a Persian A4 probe. Queues exclude both final statuses. Dedicated Google projections use readback and retry reconciliation.
+- Added an explicit upgrade path for drained, dedicated 2.4.0 CLI installations. Existing modes keep their routing policy. The new mode requires an installed pin and a separate worker scope.
+- See [operations and limits](docs/CODEX.md) and [راهنمای فارسی](docs/CODEX-FA.md). Live service validation and the seven-day throughput pilot remain open.

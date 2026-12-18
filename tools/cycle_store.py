@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import hashlib
 import json
 import os
@@ -66,7 +67,9 @@ class Journal:
         """)
 
     def bind(self, name, value):
-        prior = self.db.execute("SELECT value FROM binding WHERE name=?", (name,)).fetchone()
+        prior = self.db.execute(
+            "SELECT value FROM binding WHERE name=?", (name,)
+        ).fetchone()
         if prior and prior[0] != value:
             raise ValueError(f"journal binding changed: {name}")
         with self.db:
@@ -86,7 +89,7 @@ class Journal:
         while True:
             rows = self.db.execute(
                 """SELECT priority,id FROM jobs
-                WHERE stage NOT IN ('delivered','blocked') AND (priority,id) > (?,?)
+                WHERE stage NOT IN ('delivered','partial_delivery','blocked') AND (priority,id) > (?,?)
                 ORDER BY priority,id LIMIT ?""",
                 (*cursor, size),
             ).fetchall()
@@ -99,10 +102,23 @@ class Journal:
         old = self.get(job["id"])
         if old == job:
             return
+        if getattr(self, "timing", None) and event in {
+            "text_checkpoint_verified",
+            "correction_checkpoint_verified",
+            "artifacts_built",
+            "review_recorded",
+            "qa_recorded",
+            "correction_requested",
+        }:
+            stage, start = self.timing
+            name = stage if stage in ("review", "qa") else "production"
+            durations = job.setdefault("seconds", {})
+            durations[name] = durations.get(name, 0) + time.monotonic() - start
+            self.timing = None
         job["sequence"] = (old or {}).get("sequence", 0) + 1
         job["updated"] = stamp()
         job["last_event"] = event
-        if event == "text_checkpoint_verified":
+        if event in ("text_checkpoint_verified", "correction_checkpoint_verified"):
             job["last_text_at"] = job["updated"]
         data = encode(job)
         priority = 2 if job["stage"] == "queued" else 0
@@ -140,5 +156,12 @@ class Journal:
             self.db.execute(
                 """INSERT INTO jobs VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
                 stage=excluded.stage,priority=excluded.priority,payload=excluded.payload""",
-                (job["id"], job["source"], job["sha"], job["stage"], priority, encode(job)),
+                (
+                    job["id"],
+                    job["source"],
+                    job["sha"],
+                    job["stage"],
+                    priority,
+                    encode(job),
+                ),
             )
