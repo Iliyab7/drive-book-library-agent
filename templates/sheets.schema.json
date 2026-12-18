@@ -44,7 +44,9 @@
         "output_policy_version",
         "output_filenames",
         "filename_metadata_status",
-        "filename_missing_metadata"
+        "filename_missing_metadata",
+        "catalog_number",
+        "delivery_gaps"
       ]
     },
     {
@@ -260,7 +262,7 @@
       ],
       "projected_from": "version_state",
       "read_only": true,
-      "predicate": "stage <> delivered"
+      "predicate": "stage <> delivered AND stage <> partial_delivery"
     },
     {
       "key": "deliveries",
@@ -286,6 +288,31 @@
       "projected_from": "version_state",
       "read_only": true,
       "predicate": "stage = delivered"
+    },
+    {
+      "key": "partial_deliveries",
+      "title": "تحویل ناقص",
+      "row_identity": "book_version_id",
+      "fields": [
+        "book_version_id",
+        "input_file_id",
+        "stage",
+        "next_page",
+        "worker_reference",
+        "checkpoint",
+        "next_action",
+        "updated",
+        "title",
+        "folder_url",
+        "pdf_url",
+        "original_md_url",
+        "translation_md_url",
+        "translation_html_url",
+        "revision"
+      ],
+      "projected_from": "version_state",
+      "read_only": true,
+      "predicate": "stage = partial_delivery"
     }
   ],
   "status_values": [
@@ -294,5 +321,15 @@
     "not_run",
     "needs_review",
     "not_required"
+  ],
+  "delivery_states": [
+    "delivered",
+    "partial_delivery",
+    "processing",
+    "review",
+    "qa",
+    "blocked",
+    "delivery_pending",
+    "recovery_pending"
   ]
 }

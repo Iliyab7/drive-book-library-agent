@@ -2,18 +2,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
-import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
-const require = createRequire(import.meta.url);
-const {chromium} = require(process.env.PLAYWRIGHT_MODULE || require.resolve('playwright', {paths:[path.resolve(import.meta.dirname,'../runtime/browser'),path.resolve(import.meta.dirname,'..')]}));
+import {launch} from './browser.mjs';
 const [inputArg, outArg] = process.argv.slice(2);
 if (!inputArg || !outArg) throw Error('Usage: node tools/check_reading.mjs input.html new-private-qa-directory');
 const input = path.resolve(inputArg), out = path.resolve(outArg);
 if (fs.existsSync(out)) throw Error('Use a new QA revision directory');
 fs.mkdirSync(out, {recursive:true});
 const hash = p => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
-const browser = await chromium.launch({headless:true});
+const browser = await launch();
 const issues = [], requests = [], views = [];
 // Serve only this HTML and its named sibling PDF. Headless Chromium can download
 // a PDF instead of opening the viewer, so verify the browser's real request and

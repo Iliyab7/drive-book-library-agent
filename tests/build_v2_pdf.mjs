@@ -1,13 +1,11 @@
 // Reproducible synthetic PDF source, no book/customer data.
 import fs from 'node:fs';
 import path from 'node:path';
-import {createRequire} from 'node:module';
-const require=createRequire(import.meta.url);
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE || require.resolve('playwright', {paths:[path.resolve(import.meta.dirname,'../runtime/browser'),path.resolve(import.meta.dirname,'..')]}));
+import {launch} from '../tools/browser.mjs';
 const root=path.resolve(import.meta.dirname,'..'), dir=path.join(root,'tests/fixtures/v2');
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const font=fs.readFileSync(path.join(root,'assets/fonts/Vazirmatn-Regular.ttf')).toString('base64');
-const browser=await chromium.launch({headless:true});
+const browser=await launch();
 try {
   for(const name of ['nonfa','persian']) {
     const spec=JSON.parse(fs.readFileSync(path.join(dir,name+'.json'),'utf8'));

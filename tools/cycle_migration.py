@@ -7,7 +7,7 @@ import hashlib
 import re
 from urllib.parse import parse_qs, urlparse
 
-from cycle_destination import ACTIVE, DELIVERED, STATE, STATE_FIELDS
+from cycle_destination import PARTIAL, ACTIVE, DELIVERED, STATE, STATE_FIELDS
 from cycle_store import encode
 
 ARCHIVE = "صف پردازش پیش از ۲٫۳"
@@ -208,21 +208,21 @@ def write_rows(sheet_id, rows):
 
 def view_requests(sheets, plan):
     """One native atomic batch; rollback only renames tabs and retains all new evidence."""
-    if any(t in sheets for t in (STATE, DELIVERED, ARCHIVE)):
+    if any(t in sheets for t in (STATE, DELIVERED, PARTIAL, ARCHIVE)):
         raise ValueError("views already exist or a migration is staged; inspect by sheet ID")
     if len({j["id"] for j in plan["jobs"]}) != len(plan["jobs"]):
         raise ValueError("duplicate canonical row identity")
     next_id = max([0, *sheets.values()]) + 1
-    if next_id + 3 >= 2**31:
+    if next_id + 4 >= 2**31:
         next_id = next(
             i
             for i in range(1, len(sheets) * 4 + 6)
-            if not set(range(i, i + 3)) & set(sheets.values())
+            if not set(range(i, i + 4)) & set(sheets.values())
         )
     apply, rollback = [], []
     if ACTIVE in sheets:
         apply.append(rename(sheets[ACTIVE], ARCHIVE))
-    for idx, title in enumerate((STATE, ACTIVE, DELIVERED)):
+    for idx, title in enumerate((STATE, ACTIVE, DELIVERED, PARTIAL)):
         sid = next_id + idx
         apply.append(
             {
@@ -265,13 +265,20 @@ def view_requests(sheets, plan):
                     ]
                 )
         else:
-            relation = "<>" if title == ACTIVE else "="
-            end_col = chr(ord("A") + len(STATE_FIELDS) - 2)
-            formula = f"=IFNA(FILTER('{STATE}'!A2:{end_col},'{STATE}'!A2:A<>\"\",'{STATE}'!C2:C{relation}\"delivered\"),\"\")"
-            rows = [STATE_FIELDS[:-1], [{"formulaValue": formula}]]
+            rows = [STATE_FIELDS[:-1], [{"formulaValue": view_formula(title)}]]
         apply.append(write_rows(sid, rows))
         retired = title + " (۲٫۳)"
         rollback.append(rename(sid, retired if retired not in sheets else f"{retired} {sid}"))
     if ACTIVE in sheets:
         rollback.append(rename(sheets[ACTIVE], ACTIVE))
     return dict(apply=apply, rollback=rollback)
+
+
+def view_formula(title):
+    column = f"'{STATE}'!C2:C"
+    predicate = {
+        ACTIVE: f'{column}<>"delivered",{column}<>"partial_delivery"',
+        DELIVERED: f'{column}="delivered"',
+        PARTIAL: f'{column}="partial_delivery"',
+    }[title]
+    return f'=IFNA(FILTER(\'{STATE}\'!A2:O,\'{STATE}\'!A2:A<>"",{predicate}),"")'

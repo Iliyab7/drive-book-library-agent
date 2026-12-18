@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ from library_cycle import Hold, HostUnavailable
 from model_policy import EFFORT, MODEL
 
 ROLE = {
+    "draft": """Draft only assigned_pages inclusive. Use adjacent context and shared glossary/style. Return JSON pages array of {page, original, translation, boundary_notes} in physical order. Mark split sentences and tables. No remote writes.""",
     "produce": """Open input/source.pdf and, when present, input/previous.zip. Resume exactly at next_page.
 Write substantial contiguous source reconstruction and Persian translation (when required) into output/.
 Keep the cumulative content of earlier checkpoints and their source map. Include progress.json with
@@ -73,6 +75,8 @@ def local_boot():
 
 class CodexWorker:
     def __init__(self, config, instructions):
+        self.process_fd = None
+        self.deadline = None
         self.boot = local_boot()
         self.argv = config["worker_command"]
         if (
@@ -97,8 +101,10 @@ class CodexWorker:
             shutil.copyfile(p, target)
             local["outputs"][key] = str(target.relative_to(workspace))
         kit = Path(__file__).resolve().parents[1]
+        (workspace / "standards").mkdir(exist_ok=True)
+        shutil.copyfile(kit / "standards/output.json",workspace / "standards/output.json")
         (workspace / "tools").mkdir(exist_ok=True)
-        for name in ("check_reading.mjs", "book_pipeline.py"):
+        for name in ("check_reading.mjs", "browser.mjs", "book_pipeline.py"):
             shutil.copyfile(kit / "tools" / name, workspace / "tools" / name)
         (workspace / "content-model.md").write_text(
             self.instructions["reading_tools"], encoding="utf-8"
@@ -123,6 +129,14 @@ class CodexWorker:
             + "/ (the output/ directory referred to below). Return only JSON as your final response. "
             "Use the supplied worker_reference as worker_ref. " + ROLE[role]
         )
+        if context.get("scheduled"):
+            prompt += (
+                " Follow the installed scheduled mode. No routing, remote actions or package updates. "
+                "During production use end_page as the inclusive chunk limit. Retain all assets, glossary, structure and page_exceptions. "
+                "Classify each exception kind as blank or gap with page, reason and evidence. Include identical exceptions in spec. "
+                "For partial delivery both roles must list accepted_gaps exactly (nonblank exceptions) and pass_with_limitations only when usable. "
+                "When drafts exist, independently reconcile adjacent sentences, tables and continuations against PDF before merging in order."
+            )
         result_path = workspace / "result.json"
         args = [
             *self.argv,
@@ -139,9 +153,29 @@ class CodexWorker:
             str(result_path),
             "-",
         ]
+        env = os.environ.copy()
+        local_browser = kit / "runtime/browser/node_modules/playwright"
+        if local_browser.is_dir():
+            env.setdefault("PLAYWRIGHT_MODULE", str(local_browser))
+        if context.get("scheduled"):
+            for name in (
+                "GOOGLE_APPLICATION_CREDENTIALS",
+                "GOOGLE_OAUTH_ACCESS_TOKEN",
+                "GOOGLE_API_KEY",
+            ):
+                env.pop(name, None)
         try:
             proc = subprocess.run(
                 args,
+                env=env,
+                **(
+                    {"pass_fds": (self.process_fd,)}
+                    if self.process_fd is not None
+                    else {}
+                ),
+                timeout=(
+                    max(1, self.deadline - time.monotonic()) if self.deadline else None
+                ),
                 cwd=workspace,
                 input=prompt,
                 encoding="utf-8",
@@ -150,8 +184,14 @@ class CodexWorker:
                 stderr=subprocess.PIPE,
                 check=False,
             )
+        except subprocess.TimeoutExpired as err:
+            raise HostUnavailable(
+                "host deadline; resume last verified checkpoint"
+            ) from err
         except OSError as err:
-            raise HostUnavailable("configured CLI could not start: " + type(err).__name__) from err
+            raise HostUnavailable(
+                "configured CLI could not start: " + type(err).__name__
+            ) from err
         if proc.returncode:
             # Keep detailed diagnostics private; do not infer a rate-limit reset or switch provider.
             (workspace / "worker-error.txt").write_text(proc.stderr, encoding="utf-8")
@@ -165,16 +205,26 @@ class CodexWorker:
         if not isinstance(result, dict):
             raise Hold("worker returned a non-object result")
         if result.get("status") in ("unavailable", "blocked"):
-            detail = str(result.get("reason") or result.get("error") or "no reason supplied")
+            detail = str(
+                result.get("reason") or result.get("error") or "no reason supplied"
+            )
             (workspace / "worker-error.txt").write_text(
                 detail + "\n" + proc.stderr, encoding="utf-8"
             )
             cause = result.get("cause")
             if "sandbox provisioning" in detail.lower():
                 cause = "sandbox_unavailable"
-            if cause in ("sandbox_unavailable", "tool_unavailable", "quota_unavailable"):
-                raise HostUnavailable("local worker reported " + cause + "; see worker-error.txt")
+            if cause in (
+                "sandbox_unavailable",
+                "tool_unavailable",
+                "quota_unavailable",
+            ):
+                raise HostUnavailable(
+                    "local worker reported " + cause + "; see worker-error.txt"
+                )
             if result.get("status") == "unavailable":
-                raise HostUnavailable("local host capability unavailable; see worker-error.txt")
+                raise HostUnavailable(
+                    "local host capability unavailable; see worker-error.txt"
+                )
             raise Hold("worker reported a book-specific blocker: " + detail[:400])
         return result

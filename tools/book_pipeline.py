@@ -23,6 +23,15 @@ from pypdf import PdfReader
 ROOT = Path(__file__).resolve().parents[1]
 
 
+OUTPUT_CONTRACT = json.loads((ROOT / "standards/output.json").read_text(encoding="utf-8"))
+
+
+def output_roles(policy):
+    if policy not in OUTPUT_CONTRACT["policies"]:
+        raise ValueError("unknown language policy")
+    return OUTPUT_CONTRACT["base"] + ([] if policy=="source_persian" else OUTPUT_CONTRACT["translated"])
+
+
 def filename_part(value: str, fallback: str, max_bytes: int = 70) -> str:
     """Portable Unicode component; preserve Persian, bound bytes, retain identity."""
     text = unicodedata.normalize('NFC', value)
@@ -48,7 +57,7 @@ def output_filenames(spec: dict) -> tuple[dict[str, str], list[str]]:
                          filename_part(author, 'نویسنده نامشخص'),
                          filename_part(spec['book_version_id'], 'نسخه نامشخص', 32)))
     return {role: f'{prefix} — {role}' for role in
-            ('original.pdf', 'original.md', 'translation.fa.md', 'translation.fa.html')}, missing
+            output_roles('translate_to_fa')}, missing
 
 
 def sha256(path: Path) -> str:

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import checkpoint
+import time
+from datetime import datetime
 import hashlib
 import json
 import os
@@ -46,15 +49,25 @@ def extract(archive, target):
 def pack(folder, path):
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for p in sorted(folder.rglob("*")):
+            if p.is_symlink():
+                raise Hold("symlink in result")
             if p.is_file():
                 z.write(p, p.relative_to(folder))
 
 
 class Cycle:
     def __init__(self, base, dest, worker, controller, allowed=None):
-        self.base, self.dest, self.worker, self.controller = Path(base), dest, worker, controller
+        self.base, self.dest, self.worker, self.controller = (
+            Path(base),
+            dest,
+            worker,
+            controller,
+        )
         self.folders = dest.folders
         self.runbook_commit = None
+        self.options = {}
+        self.numbers = {}
+        self.deadline = None
         self.allowed = None if allowed is None else frozenset(allowed)
         self.bound_sources = self.allowed
 
@@ -77,7 +90,12 @@ class Cycle:
                 or route.get("task_ref")
                 or self.controller
             )
-            self.dest.upsert(
+            changes = []
+
+            def project(tab, row):
+                changes.append((tab, row))
+
+            project(
                 EVENTS,
                 dict(
                     event_id=eid,
@@ -104,7 +122,7 @@ class Cycle:
                     next_action=j.get("trigger") or action,
                 ),
             )
-            self.dest.upsert(
+            project(
                 RUNS,
                 dict(
                     run_id=rid,
@@ -113,7 +131,11 @@ class Cycle:
                     input_sha256=j["sha"],
                     stage=stage,
                     owner=worker,
-                    checkpoint_url=self.dest.url(cp["id"]) if cp else j.get("recovery_reference", ""),
+                    checkpoint_url=(
+                        self.dest.url(cp["id"])
+                        if cp
+                        else j.get("recovery_reference", "")
+                    ),
                     next_action=j.get("trigger") or action,
                     last_progress_at=j.get("last_text_at", ""),
                     artifact_revision=j.get("revision", ""),
@@ -122,19 +144,24 @@ class Cycle:
                 ),
             )
             remote = self.dest.get(STATE, key)
-            if not remote or json.loads(remote["record_json"])["sequence"] <= j["sequence"]:
+            if (
+                not remote
+                or json.loads(remote["record_json"])["sequence"] <= j["sequence"]
+            ):
                 visible = {}
-                if stage in ("close", "delivered"):
+                if stage in ("close", "delivered", "partial_delivery"):
                     catalog = self.dest.get(CATALOG, key) or {}
                     visible = {
-                        k: catalog[k] for k in ("folder_url", *ROLES.values()) if catalog.get(k)
+                        k: catalog[k]
+                        for k in ("folder_url", *ROLES.values())
+                        if catalog.get(k)
                     }
                     visible["title"] = (
                         catalog.get("title_fa") or catalog.get("title_original") or key
                     )
                 else:
                     visible["title"] = j.get("source_name", key)
-                self.dest.upsert(
+                project(
                     STATE,
                     dict(
                         book_version_id=key,
@@ -150,8 +177,15 @@ class Cycle:
                         **visible,
                     ),
                 )
+            if self.options and hasattr(self.dest, "project"):
+                self.dest.project(changes)
+            else:
+                for tab, row in changes:
+                    self.dest.upsert(tab, row)
             with self.journal.db:
-                self.journal.db.execute("UPDATE events SET synced=1 WHERE seq=?", (seq,))
+                self.journal.db.execute(
+                    "UPDATE events SET synced=1 WHERE seq=?", (seq,)
+                )
 
     def discover(self):
         for item in self.dest.members(self.folders["inbox"]):
@@ -168,12 +202,15 @@ class Cycle:
             if self.journal.by_hash(sha):
                 continue
             existing = self.journal.db.execute(
-                "SELECT id FROM jobs WHERE source=? AND stage!='delivered'", (item["id"],)
+                "SELECT id FROM jobs WHERE source=? AND stage NOT IN ('delivered','partial_delivery')",
+                (item["id"],),
             ).fetchone()
             if existing:
                 # The old source changed in place. Never use its old checkpoint for new bytes.
                 prior = self.journal.get(existing[0])
-                self.hold(prior, "source changed in place", "verify old version independently")
+                self.hold(
+                    prior, "source changed in place", "verify old version independently"
+                )
             key = "v-" + sha[:16]
             if self.journal.get(key):
                 raise ValueError("version ID collision")
@@ -218,7 +255,8 @@ class Cycle:
                 matches = [
                     r
                     for r in history
-                    if r.get("input_sha256") == sha or r.get("input_file_id") == item["id"]
+                    if r.get("input_sha256") == sha
+                    or r.get("input_file_id") == item["id"]
                 ]
                 run = matches[0] if len(matches) == 1 else {}
                 source = run.get("input_file_id") or item["id"]
@@ -243,7 +281,8 @@ class Cycle:
                         or run.get("owner")
                         or "unknown",
                         legacy=dict(
-                            checkpoint=run.get("checkpoint_url"), next_action=run.get("next_action")
+                            checkpoint=run.get("checkpoint_url"),
+                            next_action=run.get("next_action"),
                         ),
                         reason="processing PDF found outside authoritative queue",
                         trigger="verify owner and latest checkpoint",
@@ -273,8 +312,17 @@ class Cycle:
         ):
             raise Hold("checkpoint does not match version or cursor")
         path = temp / "previous.zip"
-        self.read_blob(cp, path)
-        return path
+        try:
+            self.read_blob(cp, path)
+            if cp.get("format") == 2:
+                path, meta = checkpoint.materialize(path, self.read_blob, j)
+                if meta["next_page"] != j["next_page"]:
+                    raise Hold("cursor mismatch")
+                j["recovery_state"] = "recoverable"
+            return path
+        except (ValueError, KeyError, FileNotFoundError, zipfile.BadZipFile):
+            j["recovery_state"] = "recovery_failed"
+            raise
 
     def source(self, j, folder):
         path = folder / "source.pdf"
@@ -286,7 +334,20 @@ class Cycle:
     def step(self, j, tmp):
         stage = j["stage"]
         if j.get("recovery_audit_only"):
-            raise Hold("read-only recovery requires independent evidence before release")
+            raise Hold(
+                "read-only recovery requires independent evidence before release"
+            )
+        if self.options and stage not in ("queued", "recover_catalog"):
+            if not self.dest.under(j["folder"], self.folders["processing"]) and not (
+                stage in ("register", "close")
+                and self.dest.under(
+                    j["folder"],
+                    self.dest.partial if j.get("gaps") else self.folders["output"],
+                )
+            ):
+                raise Hold("unexpected book location")
+            if not self.dest.under(j["private_folder"], self.dest.checkpoints):
+                raise Hold("checkpoint folder outside worker scope")
         if j.get("external_owner") or j["owner"] != self.controller:
             raise Hold("worker ownership is external or unknown")
         if stage == "recover_catalog":
@@ -301,9 +362,15 @@ class Cycle:
                 j["private_folder"] = self.dest.reserve()
                 self.journal.save(j, "checkpoint_archive_intent")
                 self.sync()
-            self.dest.folder(j["private_folder"], self.folders["system"], j["id"] + " evidence")
+            self.dest.folder(
+                j["private_folder"],
+                getattr(self.dest, "checkpoints", self.folders["system"]),
+                j["id"] + " evidence",
+            )
             self.dest.folder(j["folder"], self.folders["processing"], j["id"])
-            self.dest.move(j["source"], self.folders["inbox"], j["folder"], j["source_name"])
+            self.dest.move(
+                j["source"], self.folders["inbox"], j["folder"], j["source_name"]
+            )
             pdf = self.source(j, tmp)
             j.update(stage="produce", pages=len(PdfReader(pdf).pages))
             if not j["pages"]:
@@ -318,14 +385,18 @@ class Cycle:
                 self.verify_catalog(j)
             except Hold:
                 old = self.dest.get(CATALOG, j["id"]) or {}
-                if old.get("current_artifact_revision") not in (None, "", j["revision"]):
+                if old.get("current_artifact_revision") not in (
+                    None,
+                    "",
+                    j["revision"],
+                ):
                     raise
                 j["stage"] = "register"
                 self.journal.save(j, "repair_registration_only")
                 return
             self.delivery_proof(j, tmp)
             self.retire_local(j)
-            j["stage"] = "delivered"
+            j["stage"] = "partial_delivery" if j.get("gaps") else "delivered"
             self.journal.save(j, "delivery_readback_closed")
             return
         if stage not in ("produce", "build", "review", "qa", "fix"):
@@ -343,15 +414,32 @@ class Cycle:
             model_pdf = model / ".cycle-source.pdf"
             shutil.copyfile(pdf, model_pdf)
             out = tmp / "artifacts"
+            if self.options:
+                j["gaps"] = [
+                    x
+                    for x in spec.get("page_exceptions", [])
+                    if x.get("kind") != "blank"
+                ]
+                if j["gaps"]:
+                    if not self.options["allow_partial"]:
+                        raise Hold("partial delivery not authorized")
+                    spec.setdefault("limitations", []).extend(
+                        f"صفحه {x['page']} — {x['reason']}" for x in j["gaps"]
+                    )
             record = build_book(spec, model_pdf, out, tmp / "private")
-            hashes = {role: digest(out / name) for role, name in record["output_filenames"].items()}
+            hashes = {
+                role: digest(out / name)
+                for role, name in record["output_filenames"].items()
+            }
             j["revision"] = hashlib.sha256(encode(hashes).encode()).hexdigest()
             if j["revision"] == j.get("supersedes"):
                 raise Hold("correction produced unchanged artifact bytes; see finding")
             record["current_artifact_revision"] = j["revision"]
             if "files" not in j:
                 j["files"] = {
-                    role: (j["source"] if role == "original.pdf" else self.dest.reserve())
+                    role: (
+                        j["source"] if role == "original.pdf" else self.dest.reserve()
+                    )
                     for role in hashes
                 }
                 j["catalog_blob"] = self.dest.reserve()
@@ -372,7 +460,10 @@ class Cycle:
             path = tmp / "catalog.json"
             path.write_text(encode(record), encoding="utf-8")
             self.dest.put(
-                j["catalog_blob"], self.folders["system"], j["id"] + "-catalog.json", path
+                j["catalog_blob"],
+                self.folders["system"],
+                j["id"] + "-catalog.json",
+                path,
             )
             j.update(stage="review", hashes=hashes, catalog_sha=digest(path))
             self.journal.save(j, "artifacts_built")
@@ -394,10 +485,13 @@ class Cycle:
         op_dir.mkdir(parents=True, exist_ok=True)
         sealed = op_dir / "sealed.zip"
         identity = {
-            k: j.get(k) for k in ("op", "id", "sha", "stage", "worker", "next_page", "revision")
+            k: j.get(k)
+            for k in ("op", "id", "sha", "stage", "worker", "next_page", "revision")
         }
         if not sealed.exists():
-            remote = self.dest.blob(ref, j.get("private_folder", self.folders["system"]))
+            remote = self.dest.blob(
+                ref, j.get("private_folder", self.folders["system"])
+            )
             if remote:
                 self.read_blob(remote, op_dir / "download.zip")
                 os.replace(op_dir / "download.zip", sealed)
@@ -412,6 +506,13 @@ class Cycle:
                 result = json.loads(response.read_text(encoding="utf-8"))
             except (FileNotFoundError, UnicodeError, json.JSONDecodeError):
                 result = None
+            ended = (
+                self.options
+                and hasattr(self.worker, "ended")
+                and self.worker.ended(attempt)
+            )
+            if self.options and (op_dir / "child.lock").exists() and not ended:
+                raise Unavailable("prior worker is still active")
             if isinstance(result, dict) and (attempt / "payload").is_dir():
                 (attempt / "payload" / ".cycle-result.json").write_text(
                     encode(result), encoding="utf-8"
@@ -419,18 +520,29 @@ class Cycle:
                 (attempt / "payload" / ".operation.json").write_text(
                     encode(identity), encoding="utf-8"
                 )
+                if self.options and stage in ("produce", "fix"):
+                    if not (attempt / "payload" / "checkpoint.json").exists():
+                        checkpoint.prepare(j, attempt / "payload", cp)
                 pack(attempt / "payload", attempt / "recovered.zip")
                 os.replace(attempt / "recovered.zip", sealed)
-            elif (
-                old_boot and new_boot and old_boot[0] == new_boot[0] and old_boot[1] != new_boot[1]
+            elif ended or (
+                old_boot
+                and new_boot
+                and old_boot[0] == new_boot[0]
+                and old_boot[1] != new_boot[1]
             ):
                 if attempt.exists():
                     attempt.rename(op_dir / ("previous-boot-" + self.dest.reserve()))
                 j.pop("launched")
-                self.journal.save(j, "local_worker_ended_on_reboot")
+                self.journal.save(
+                    j,
+                    "local_worker_exited" if ended else "local_worker_ended_on_reboot",
+                )
                 self.sync()
             else:
-                raise Unavailable("dispatched worker status unknown; awaiting its durable result")
+                raise Unavailable(
+                    "dispatched worker status unknown; awaiting its durable result"
+                )
         if not sealed.exists():
             if self.host_issue:
                 raise Unavailable(self.host_issue)
@@ -452,6 +564,15 @@ class Cycle:
                 instructions_commit=self.runbook_commit,
                 catalog=record,
             )
+            if self.options:
+                context.update(
+                    scheduled=True,
+                    glossary=self.options["glossary"],
+                    style=self.options["style"],
+                    end_page=min(
+                        j["pages"], j["next_page"] + self.options["pages_per_chunk"] - 1
+                    ),
+                )
             if stage == "fix":
                 self.read_blob(j["finding"], tmp / "finding.zip")
                 with zipfile.ZipFile(tmp / "finding.zip") as report:
@@ -470,19 +591,32 @@ class Cycle:
                 raise
             if not isinstance(result, dict):
                 raise Hold("invalid worker result")
-            (result_dir / ".cycle-result.json").write_text(encode(result), encoding="utf-8")
-            (result_dir / ".operation.json").write_text(encode(identity), encoding="utf-8")
+            (result_dir / ".cycle-result.json").write_text(
+                encode(result), encoding="utf-8"
+            )
+            (result_dir / ".operation.json").write_text(
+                encode(identity), encoding="utf-8"
+            )
+            if self.options and stage in ("produce", "fix"):
+                j["recovery_state"] = "local_unverified"
+                checkpoint.prepare(j, result_dir, cp)
+                j["recovery_state"] = "local_verified"
             pack(result_dir, attempt / "result.zip")
             os.replace(attempt / "result.zip", sealed)
         with zipfile.ZipFile(sealed) as z:
             if json.loads(z.read(".operation.json")) != identity:
                 raise Hold("sealed operation belongs to another request")
             result = json.loads(z.read(".cycle-result.json"))
+        content = sealed
+        if self.options and stage in ("produce", "fix"):
+            content, meta = checkpoint.materialize(sealed, self.read_blob, j)
+            if not meta or meta["next_page"] != result.get("next_page"):
+                raise Hold("missing checkpoint envelope")
         if stage == "produce":
             cursor = result.get("next_page")
             if type(cursor) is not int or not j["next_page"] < cursor <= j["pages"] + 1:
                 raise Hold("worker produced no verifiable forward cursor")
-            with zipfile.ZipFile(sealed) as z:
+            with zipfile.ZipFile(content) as z:
                 proof = json.loads(z.read("progress.json"))
                 raw = proof.get("raw_blocks", [])
                 if (
@@ -496,9 +630,13 @@ class Cycle:
                         if j["next_page"] <= b.get("pdf_page", 0) < cursor
                     )
                 ):
-                    raise Hold("checkpoint has no bound source content for advanced range")
+                    raise Hold(
+                        "checkpoint has no bound source content for advanced range"
+                    )
                 covered = {
-                    b["pdf_page"] for b in raw if b.get("text") or b.get("rows") or b.get("asset")
+                    b["pdf_page"]
+                    for b in raw
+                    if b.get("text") or b.get("rows") or b.get("asset")
                 }
                 exemptions = {
                     x["page"]
@@ -509,7 +647,11 @@ class Cycle:
                 if not needed <= covered:
                     raise Hold("checkpoint skipped physical source pages")
                 policy = proof.get("policy")
-                if policy not in ("source_persian", "translate_to_fa", "mixed_selective"):
+                if policy not in (
+                    "source_persian",
+                    "translate_to_fa",
+                    "mixed_selective",
+                ):
                     raise Hold("checkpoint language decision absent")
                 if policy != "source_persian":
                     translated = {
@@ -519,11 +661,15 @@ class Cycle:
                         for p in b.get("pdf_pages", [])
                     }
                     if not needed <= translated:
-                        raise Hold("source pages advanced without corresponding translated content")
+                        raise Hold(
+                            "source pages advanced without corresponding translated content"
+                        )
                 if cp:
                     with zipfile.ZipFile(cp) as old:
                         prior = json.loads(old.read("progress.json"))
-                    for field in ("raw_blocks", "translation"):
+                    if self.options and prior["policy"] != proof["policy"]:
+                        raise Hold("checkpoint language changed")
+                    for field in ("raw_blocks", "translation", "page_exceptions"):
                         prefix = prior.get(field, [])
                         if proof.get(field, [])[: len(prefix)] != prefix:
                             raise Hold("checkpoint lost or changed earlier text")
@@ -551,9 +697,27 @@ class Cycle:
                 or result.get("hashes") != j["hashes"]
             ):
                 raise Hold("review/QA report is stale or unbound")
-        self.dest.put(ref, j.get("private_folder", self.folders["system"]), ref + ".zip", sealed)
+        self.dest.put(
+            ref, j.get("private_folder", self.folders["system"]), ref + ".zip", sealed
+        )
         blob = {"id": ref, "sha": digest(sealed)}
         self.read_blob(blob, tmp / "readback.zip")
+        if self.options and stage in ("produce", "fix"):
+            j["recovery_state"] = "persistent_verified"
+            restored, _ = checkpoint.materialize(
+                tmp / "readback.zip", self.read_blob, j
+            )
+            verify = tmp / "verified"
+            verify.mkdir()
+            extract(restored, verify)
+            checked = checkpoint.describe(j, verify)
+            if checked["completed"] != meta["completed"]:
+                raise Hold("checkpoint readback mismatch")
+            j.update(
+                recovery_state="recoverable",
+                verified_pages=sum(b - a + 1 for a, b in checked["completed"]),
+            )
+            blob.update(format=2, depth=meta.get("depth", 0))
         if stage == "produce":
             j.update(
                 next_page=cursor,
@@ -592,7 +756,8 @@ class Cycle:
                 raise Hold("same unresolved finding on the same bytes")
             if j.get("existing_output"):
                 raise Hold(
-                    "legacy delivery requires a separately staged correction: " + self.dest.url(ref)
+                    "legacy delivery requires a separately staged correction: "
+                    + self.dest.url(ref)
                 )
             j.update(stage="fix", finding=blob, finding_key=fingerprint)
             event = "correction_requested"
@@ -637,7 +802,9 @@ class Cycle:
         if len(indexed) != len(files) or set(indexed) - {names[k] for k in roles}:
             raise Hold("legacy output inventory needs role/name reconciliation")
         record = dict(
-            row, language_decision={"policy": policy}, output_filenames={k: names[k] for k in roles}
+            row,
+            language_decision={"policy": policy},
+            output_filenames={k: names[k] for k in roles},
         )
         ids, hashes = {}, {}
         for role in roles:
@@ -655,7 +822,9 @@ class Cycle:
                 key = j["repair_id"]
                 md = (tmp / names["translation.fa.md"]).read_text(encoding="utf-8")
                 path.write_text(
-                    reading_html(md, row.get("title_fa") or row["title_original"], tmp, limits),
+                    reading_html(
+                        md, row.get("title_fa") or row["title_original"], tmp, limits
+                    ),
                     encoding="utf-8",
                     newline="\n",
                 )
@@ -665,13 +834,17 @@ class Cycle:
             ids[role], hashes[role] = key, digest(path)
             link = row.get(ROLES[role])
             record[ROLES[role]] = (
-                link if link and "://" in link and file_id(link) == key else self.dest.url(key)
+                link
+                if link and "://" in link and file_id(link) == key
+                else self.dest.url(key)
             )
         if hashes["original.pdf"] != j["sha"]:
             raise Hold("legacy output PDF differs from the original source")
         source = self.source(j, tmp)
         j["pages"] = len(PdfReader(source).pages)
-        revision = row.get("current_artifact_revision") if not j.get("repair_id") else None
+        revision = (
+            row.get("current_artifact_revision") if not j.get("repair_id") else None
+        )
         revision = revision or hashlib.sha256(encode(hashes).encode()).hexdigest()
         record.update(
             pdf_pages=j["pages"],
@@ -685,7 +858,9 @@ class Cycle:
             self.sync()
         data = tmp / "catalog.json"
         data.write_text(encode(record), encoding="utf-8")
-        self.dest.put(j["catalog_blob"], self.folders["system"], j["id"] + "-catalog.json", data)
+        self.dest.put(
+            j["catalog_blob"], self.folders["system"], j["id"] + "-catalog.json", data
+        )
         j.update(
             stage="review",
             folder=folder,
@@ -720,10 +895,14 @@ class Cycle:
                 }
                 if all(evidence.get(labels[k]) == v for k, v in hashes.items()):
                     missing = {
-                        ROLES[k]: self.dest.url(v) for k, v in ids.items() if not row.get(ROLES[k])
+                        ROLES[k]: self.dest.url(v)
+                        for k, v in ids.items()
+                        if not row.get(ROLES[k])
                     }
                     if missing:
-                        self.dest.upsert(CATALOG, dict(book_version_id=j["id"], **missing))
+                        self.dest.upsert(
+                            CATALOG, dict(book_version_id=j["id"], **missing)
+                        )
             if binding != revision:
                 continue
             key = file_id(r.get("evidence"))
@@ -757,7 +936,9 @@ class Cycle:
         ):
             raise Hold("catalog identity mismatch")
         inventory = {f["id"]: f["name"] for f in self.dest.members(j["folder"])}
-        expected = {key: record["output_filenames"][role] for role, key in j["files"].items()}
+        expected = {
+            key: record["output_filenames"][role] for role, key in j["files"].items()
+        }
         if inventory != expected or any(
             Path(n).name != n or n in (".", "..") for n in inventory.values()
         ):
@@ -783,6 +964,12 @@ class Cycle:
             reports[role] = json.loads(
                 (directory / ".cycle-result.json").read_text(encoding="utf-8")
             )
+        if j.get("gaps") and any(
+            r.get("accepted_gaps") != j["gaps"]
+            or r["verdict"] != "pass_with_limitations"
+            for r in reports.values()
+        ):
+            raise Hold("independent gap acceptance missing")
         verify_files(
             j["sha"],
             j["id"],
@@ -797,13 +984,16 @@ class Cycle:
     def register(self, j, tmp):
         record, reports = self.delivery_proof(j, tmp)
         if j.get("existing_output"):
-            if not self.dest.under(j["folder"], self.folders["output"]):
+            if not self.dest.under(
+                j["folder"],
+                (self.dest.partial if j.get("gaps") else self.folders["output"]),
+            ):
                 raise Hold("existing delivery folder left the authorized output tree")
         else:
             self.dest.move(
                 j["folder"],
                 self.folders["processing"],
-                self.folders["output"],
+                (self.dest.partial if j.get("gaps") else self.folders["output"]),
                 j.get("folder_name", j["id"]),
             )
         rid = j.get("run_id") or "cycle-" + j["id"]
@@ -845,17 +1035,53 @@ class Cycle:
         ]
         row = dict(
             book_version_id=j["id"],
-            quality_status="delivered",
+            quality_status="partial_delivery" if j.get("gaps") else "delivered",
             translation_policy=record["language_decision"]["policy"],
             reading_print_status=reports["qa"]["verdict"],
         )
         row.update({k: v for k in fields if (v := record.get(k)) is not None})
         existing = self.dest.get(CATALOG, j["id"]) or {}
+        number = self.numbers.get((j["source"], j["sha"]))
+        if number:
+            if existing.get("catalog_number") not in (None, "", number):
+                raise Hold("catalog number conflict")
+            row["catalog_number"] = number
+        if j.get("gaps"):
+            row["delivery_gaps"] = j["gaps"]
         prior_revision = existing.get("current_artifact_revision")
-        if prior_revision not in (None, "", j["revision"], j.get("legacy", {}).get("revision")):
+        if prior_revision not in (
+            None,
+            "",
+            j["revision"],
+            j.get("legacy", {}).get("revision"),
+        ):
             raise Hold("destination catalog changed to another revision")
         self.dest.upsert(CATALOG, row)
         self.verify_catalog(j)
+        if self.options:
+            if not j.get("receipt"):
+                j["receipt"] = self.dest.reserve()
+                self.journal.save(j, "receipt_intent")
+                self.sync()
+            receipt = tmp / "receipt.json"
+            receipt.write_text(
+                encode(
+                    dict(
+                        row,
+                        hashes=j["hashes"],
+                        source=j["source"],
+                        source_sha256=j["sha"],
+                        controller=self.controller,
+                        review=j["review"],
+                        qa=j["qa"],
+                    )
+                ),
+                encoding="utf-8",
+            )
+            self.dest.put(j["receipt"], self.dest.receipts, j["id"] + ".json", receipt)
+            self.read_blob(
+                dict(id=j["receipt"], sha=digest(receipt)), tmp / "receipt-check.json"
+            )
         j["stage"] = "close"
         self.journal.save(j, "delivery_registered")
 
@@ -878,15 +1104,20 @@ class Cycle:
                 raise Hold("local temporary folder still active")
 
     def verify_catalog(self, j):
-        if not self.dest.under(j["folder"], self.folders["output"]):
+        if not self.dest.under(
+            j["folder"],
+            (self.dest.partial if j.get("gaps") else self.folders["output"]),
+        ):
             raise Hold("registered folder is outside the verified output tree")
         row = self.dest.get(CATALOG, j["id"]) or {}
         if (
             row.get("current_artifact_revision") != j["revision"]
-            or row.get("quality_status") != "delivered"
+            or row.get("quality_status")
+            != ("partial_delivery" if j.get("gaps") else "delivered")
             or file_id(row.get("folder_url")) != j["folder"]
             or any(
-                "://" not in (row.get(ROLES[role]) or "") or file_id(row.get(ROLES[role])) != key
+                "://" not in (row.get(ROLES[role]) or "")
+                or file_id(row.get(ROLES[role])) != key
                 for role, key in j["files"].items()
             )
         ):
@@ -895,7 +1126,7 @@ class Cycle:
     def refresh_queue(self):
         self.journal.bind("controller", self.controller)
         self.journal.bind("folders", encode(self.folders))
-        if self.runbook_commit:
+        if self.runbook_commit and not self.options:
             with self.journal.db:
                 self.journal.db.execute(
                     "INSERT OR REPLACE INTO binding(name,value) VALUES ('last_github_check',?)",
@@ -935,9 +1166,37 @@ class Cycle:
                             break
                         if self.host_issue and j["stage"] == "queued":
                             break
-                        if j["stage"] in ("delivered", "blocked") or key in attempted:
+                        if (
+                            j["stage"] in ("delivered", "partial_delivery", "blocked")
+                            or key in attempted
+                        ):
+                            break
+                        if self.deadline and time.monotonic() >= self.deadline:
+                            budget = steps
                             break
                         old = j["stage"]
+                        if self.options:
+                            if j.get("instructions_commit") not in (
+                                None,
+                                self.runbook_commit,
+                            ):
+                                self.hold(
+                                    j, "commit changed", "explicit migration required"
+                                )
+                                self.sync()
+                                break
+                            j.setdefault("started", stamp())
+                            j["attempts"] = j.get("attempts", 0) + 1
+                            self.journal.timing = (old, time.monotonic())
+                            durations = j.setdefault("seconds", {})
+                            if j.get("stopped"):
+                                durations["stopped"] = (
+                                    durations.get("stopped", 0)
+                                    + (
+                                        datetime.fromisoformat(stamp())
+                                        - datetime.fromisoformat(j.pop("stopped"))
+                                    ).total_seconds()
+                                )
                         if self.runbook_commit:
                             j["instructions_commit"] = self.runbook_commit
                         try:
@@ -945,6 +1204,11 @@ class Cycle:
                                 self.step(j, Path(tmp))
                             steps += 1
                         except Unavailable as e:
+                            if self.options:
+                                j.update(
+                                    stopped=stamp(),
+                                    tool_errors=j.get("tool_errors", 0) + 1,
+                                )
                             if isinstance(e, HostUnavailable):
                                 self.host_issue = str(e)
                             j.update(
@@ -960,7 +1224,9 @@ class Cycle:
                             zipfile.BadZipFile,
                             PdfReadError,
                         ) as e:
-                            self.hold(j, str(e), "verify owner/evidence and resume this stage")
+                            self.hold(
+                                j, str(e), "verify owner/evidence and resume this stage"
+                            )
                         except Exception as e:
                             status = getattr(getattr(e, "resp", None), "status", None)
                             if status in (403, 404, 410):
@@ -974,7 +1240,10 @@ class Cycle:
                         self.sync()
                         if j["stage"] == "delivered":
                             delivered.append(key)
-                        if old == "produce" and j.get("last_event") == "text_checkpoint_verified":
+                        if (
+                            old == "produce"
+                            and j.get("last_event") == "text_checkpoint_verified"
+                        ):
                             text_steps += 1
                         if after_step:
                             after_step(dict(j))
@@ -985,11 +1254,11 @@ class Cycle:
                     host_limitation=self.host_issue,
                     text_checkpoints=text_steps,
                     delivered=delivered,
-                    outcome="delivered"
-                    if delivered
-                    else "text_progress"
-                    if text_steps
-                    else "no_text_or_delivery",
+                    outcome=(
+                        "delivered"
+                        if delivered
+                        else "text_progress" if text_steps else "no_text_or_delivery"
+                    ),
                 )
             finally:
                 self.journal.db.close()

@@ -13,7 +13,7 @@ from markdown_it import MarkdownIt
 from mdit_py_plugins.footnote import footnote_plugin
 from pypdf import PdfReader
 
-from book_pipeline import output_filenames
+from book_pipeline import output_filenames, output_roles
 
 
 def file_hash(path):
@@ -185,10 +185,8 @@ def verify_files(source_sha256, book_version_id, record, outputs, review, qa, pr
         policy in ("source_persian", "translate_to_fa", "mixed_selective"),
         "unknown language policy",
     )
-    roles = {"original.pdf", "original.md"}
+    roles = set(output_roles(policy))
     translated = policy != "source_persian"
-    if translated:
-        roles.update(("translation.fa.md", "translation.fa.html"))
     names, _ = output_filenames(record)
     expected_names = {role: names[role] for role in roles}
     require(

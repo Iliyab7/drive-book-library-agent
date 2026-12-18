@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "20261218-agent-native-first",
+  "title": "Agent Native First",
+  "decisions": ["Use native capabilities by default with shared delivery criteria and preserve advanced deployments."],
+  "evidence": ["acceptance/AGENT-NATIVE.md", "evidence/native-pilot/qa.json"],
+  "next_actions": ["Measure an authorized live connector pilot and observe actual scheduled recovery."],
+  "private_memory_sync": "unsynced"
+}

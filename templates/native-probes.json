@@ -1,0 +1,16 @@
+{
+  "drive_list": false,
+  "drive_download": false,
+  "drive_upload": false,
+  "drive_move": false,
+  "sheets_read": false,
+  "sheets_write": false,
+  "python": false,
+  "files": false,
+  "independent_roles": false,
+  "persian_a4": false,
+  "automations": false,
+  "adc": false,
+  "codex_cli": false,
+  "persistent_host": false
+}

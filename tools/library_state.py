@@ -12,7 +12,7 @@ from pathlib import Path
 from model_policy import EFFORT, MODEL
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE_VERSION = '2.4.0'
+PACKAGE_VERSION = '3.0.0'
 EVENT_FIELDS = {'event_id', 'occurred_at', 'timezone', 'actor', 'role', 'event_type',
                 'stage', 'result', 'book_version_id', 'run_id', 'artifact_revision', 'evidence_or_checkpoint'}
 
@@ -63,9 +63,10 @@ def migrate_config(old: dict) -> dict:
         if memory[key] != defaults[key]:
             memory[key] = defaults[key]
             memory_changed = True
+    from instruction_memory import SOURCES
     for field, required in {
         'read_at_every_turn': ['github_main_verified_instructions', 'active_method', 'version_bound_config', 'full_active_instruction_text', 'relevant_runs', 'checkpoint', 'recent_events'],
-        'instruction_components': ['skill', 'workflow', 'coordinator', 'review', 'qa', 'reading_tools', 'memory_protocol'],
+        'instruction_components': list(SOURCES),
     }.items():
         values = memory.setdefault(field, [])
         for value in required:
@@ -81,12 +82,15 @@ def migrate_config(old: dict) -> dict:
     if version == 2:
         return result
     result['schema_version'] = 2
-    result['locations'] = {
+    defaults_by_role = {
         'files': {'provider': 'google_drive', 'reference': old.get('root_folder_url')},
         'catalog': {'provider': 'google_sheets', 'reference': old.get('spreadsheet_url')},
         'shared_memory': {'provider': 'google_sheets', 'reference': old.get('spreadsheet_url')},
         'checkpoints': {'provider': 'google_drive', 'reference': old.get('system_folder_url')},
     }
+    locations = result.setdefault('locations', {})
+    for role, location in defaults_by_role.items():
+        locations.setdefault(role, location)
     # Preserve existing schedule IDs/destinations. A migrated config is a plan,
     # not proof that the new package, links or capabilities have been activated.
     result['migration_status'] = 'pending_readback_and_sample'

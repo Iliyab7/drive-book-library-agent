@@ -1,0 +1,12 @@
+{
+  "library_root_id": null,
+  "worker_root_id": null,
+  "inbox_folder_id": null,
+  "processing_folder_id": null,
+  "output_folder_id": null,
+  "partial_deliveries_folder_id": null,
+  "receipts_folder_id": null,
+  "system_folder_id": null,
+  "spreadsheet_id": null,
+  "tab_titles": {}
+}

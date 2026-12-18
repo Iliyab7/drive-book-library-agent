@@ -12,6 +12,7 @@ from pathlib import Path
 from cycle_store import digest, encode
 
 STATE = "وضعیت نسخه‌ها"
+PARTIAL = "تحویل ناقص"
 ACTIVE = "صف پردازش"
 DELIVERED = "تحویل‌شده‌ها"
 CATALOG = "کتاب‌ها"
@@ -62,7 +63,10 @@ class LocalDestination:
 
     def path(self, key):
         for p in self.base.rglob("*"):
-            if not p.is_relative_to(self.base / "tables") and p.name.split("~")[0] == key:
+            if (
+                not p.is_relative_to(self.base / "tables")
+                and p.name.split("~")[0] == key
+            ):
                 return p
         raise FileNotFoundError(key)
 
@@ -136,12 +140,17 @@ class LocalDestination:
         return next((r for r in self.rows(tab) if next(iter(r.values())) == key), None)
 
     def upsert(self, tab, row):
-        if tab in (ACTIVE, DELIVERED):
+        if tab in (ACTIVE, DELIVERED, PARTIAL):
             raise ValueError("derived views are read-only")
         import hashlib
 
         key = str(next(iter(row.values())))
-        path = self.base / "tables" / tab / (hashlib.sha256(key.encode()).hexdigest() + ".json")
+        path = (
+            self.base
+            / "tables"
+            / tab
+            / (hashlib.sha256(key.encode()).hexdigest() + ".json")
+        )
         path.parent.mkdir(exist_ok=True)
         old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         old.update(row)
@@ -155,6 +164,21 @@ class GoogleDestination:
 
     def __init__(self, config, credentials=None):
         import google.auth
+        from googleapiclient.http import HttpRequest
+        from scheduled_support import retry
+
+        class Request(HttpRequest):
+            def execute(self, *args, **kwargs):
+                send = super().execute
+                # Appends, provisioning and structural changes need rediscovery on lost ACK.
+                if (
+                    self.method == "GET"
+                    or self.method == "PUT"
+                    or "values:batchUpdate" in self.uri
+                ):
+                    return retry(lambda: send(*args, **kwargs))
+                return send(*args, **kwargs)
+
         from googleapiclient.discovery import build
 
         if credentials is None:
@@ -164,10 +188,26 @@ class GoogleDestination:
                     "https://www.googleapis.com/auth/spreadsheets",
                 ]
             )
-        self.drive = build("drive", "v3", credentials=credentials, cache_discovery=False).files()
-        self.about = build("drive", "v3", credentials=credentials, cache_discovery=False).about()
+        self.drive = build(
+            "drive",
+            "v3",
+            credentials=credentials,
+            requestBuilder=Request,
+            cache_discovery=False,
+        ).files()
+        self.about = build(
+            "drive",
+            "v3",
+            credentials=credentials,
+            requestBuilder=Request,
+            cache_discovery=False,
+        ).about()
         self.sheets = build(
-            "sheets", "v4", credentials=credentials, cache_discovery=False
+            "sheets",
+            "v4",
+            credentials=credentials,
+            requestBuilder=Request,
+            cache_discovery=False,
         ).spreadsheets()
         self.sheet = config["spreadsheet_id"]
         self.folders = config["folders"]
@@ -175,7 +215,9 @@ class GoogleDestination:
         self.indices = {}
 
     def inspect(self, config):
-        principal = self.about.get(fields="user(permissionId,emailAddress)").execute()["user"]
+        principal = self.about.get(fields="user(permissionId,emailAddress)").execute()[
+            "user"
+        ]
         if principal.get("permissionId") != config["account_permission_id"]:
             raise ValueError("connected Google account differs from bound account")
         if (
@@ -199,7 +241,9 @@ class GoogleDestination:
             if not m.get("capabilities", {}).get("canEdit") or (
                 key != self.sheet and not m["capabilities"].get("canAddChildren")
             ):
-                raise ValueError("destination lacks edit/add capability for the bound controller")
+                raise ValueError(
+                    "destination lacks edit/add capability for the bound controller"
+                )
         return principal["permissionId"]
 
     def under(self, key, ancestor):
@@ -218,7 +262,7 @@ class GoogleDestination:
         return self.drive.get(
             fileId=key,
             supportsAllDrives=True,
-            fields="id,name,parents,trashed,mimeType,sha256Checksum,size,capabilities(canEdit,canAddChildren)",
+            fields="id,name,parents,ownedByMe,trashed,mimeType,sha256Checksum,size,capabilities(canEdit,canAddChildren)",
         ).execute()
 
     def reserve(self):
@@ -238,7 +282,10 @@ class GoogleDestination:
             if page.get("incompleteSearch"):
                 raise RuntimeError("Drive reported incomplete search")
             for item in page.get("files", []):
-                yield dict(item, folder=item["mimeType"] == "application/vnd.google-apps.folder")
+                yield dict(
+                    item,
+                    folder=item["mimeType"] == "application/vnd.google-apps.folder",
+                )
             token = page.get("nextPageToken")
             if not token:
                 return
@@ -246,6 +293,7 @@ class GoogleDestination:
     def _create(self, key, parent, name, mime, media=None):
         from googleapiclient.errors import HttpError
 
+        self.guard(parent)
         body = dict(id=key, name=name, parents=[parent], mimeType=mime)
         try:
             self.drive.create(
@@ -272,7 +320,11 @@ class GoogleDestination:
 
         mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
         m = self._create(
-            key, parent, name, mime, MediaFileUpload(str(path), mimetype=mime, resumable=True)
+            key,
+            parent,
+            name,
+            mime,
+            MediaFileUpload(str(path), mimetype=mime, resumable=True),
         )
         if m.get("sha256Checksum") != digest(path):
             raise ValueError("uploaded file hash mismatch")
@@ -280,6 +332,7 @@ class GoogleDestination:
     def replace(self, key, parent, name, path, expected):
         from googleapiclient.http import MediaFileUpload
 
+        self.guard(parent)
         m = self.meta(key)
         new = digest(path)
         if (
@@ -307,7 +360,11 @@ class GoogleDestination:
             if err.resp.status == 404:
                 return None
             raise
-        if m.get("parents") != [parent] or m.get("trashed") or not m.get("sha256Checksum"):
+        if (
+            m.get("parents") != [parent]
+            or m.get("trashed")
+            or not m.get("sha256Checksum")
+        ):
             raise ValueError("remote operation location or hash invalid")
         return {"id": key, "sha": m["sha256Checksum"]}
 
@@ -323,6 +380,8 @@ class GoogleDestination:
                 _, done = reader.next_chunk(num_retries=2)
 
     def move(self, key, old, new, name):
+        self.guard(old)
+        self.guard(new)
         m = self.meta(key)
         parents = m.get("parents", [])
         if m.get("trashed") or parents not in ([old], [new]):
@@ -343,10 +402,17 @@ class GoogleDestination:
             else "https://drive.google.com/open?id="
         ) + key
 
+    def title(self, tab):
+        return getattr(self, "aliases", {}).get(tab, tab)
+
     def values(self, tab, bounds):
+        tab = self.title(tab)
         a1 = "'" + tab.replace("'", "''") + "'!" + bounds
         return (
-            self.sheets.values().get(spreadsheetId=self.sheet, range=a1).execute().get("values", [])
+            self.sheets.values()
+            .get(spreadsheetId=self.sheet, range=a1)
+            .execute()
+            .get("values", [])
         )
 
     def header(self, tab):
@@ -357,12 +423,13 @@ class GoogleDestination:
     def rows(self, tab):
         header = self.header(tab)
         props = self.sheets.get(
-            spreadsheetId=self.sheet, fields="sheets(properties(title,gridProperties(rowCount)))"
+            spreadsheetId=self.sheet,
+            fields="sheets(properties(title,gridProperties(rowCount)))",
         ).execute()
         count = next(
             x["properties"]["gridProperties"]["rowCount"]
             for x in props["sheets"]
-            if x["properties"]["title"] == tab
+            if x["properties"]["title"] == self.title(tab)
         )
         for first in range(2, count + 1, 150):
             for row in self.values(tab, f"{first}:{min(count, first + 149)}"):
@@ -393,8 +460,26 @@ class GoogleDestination:
         return dict(zip(self.header(tab), row[0]))
 
     def upsert(self, tab, row):
-        if tab in (ACTIVE, DELIVERED):
+        if tab in (ACTIVE, DELIVERED, PARTIAL):
             raise ValueError("derived views are read-only")
+        from scheduled_support import retry
+
+        def reconcile():
+            try:
+                self._upsert(tab, row)
+            except Exception:
+                self.indices.pop(tab, None)
+                raise
+
+        retry(reconcile)
+
+    def guard(self, parent):
+        if getattr(self, "worker_root", None) and not self.under(
+            parent, self.worker_root
+        ):
+            raise ValueError("outside bound worker root")
+
+    def _upsert(self, tab, row):
         key = next(iter(row.values()))
         old = self.get(tab, key)
         header = self.header(tab)
@@ -406,12 +491,20 @@ class GoogleDestination:
             return encode(v) if isinstance(v, (dict, list)) else v
 
         cells = [cell(values.get(h, "")) for h in header]
+        if tab == EVENTS and old:
+            if any(
+                str(old.get(k, "")) != str(cell(v))
+                for k, v in row.items()
+                if v is not None
+            ):
+                raise ValueError("event ID collision")
+            return
         if old is None:
             # One bound writer; re-index after an ambiguous response before ANY retry.
             self.indices.pop(tab, None)
             self.sheets.values().append(
                 spreadsheetId=self.sheet,
-                range=f"'{tab}'!A:A",
+                range=f"'{self.title(tab)}'!A:A",
                 valueInputOption="RAW",
                 insertDataOption="INSERT_ROWS",
                 body={"values": [cells]},
@@ -429,16 +522,121 @@ class GoogleDestination:
                 return value
 
             edits = [
-                {"range": f"'{tab}'!{letter(header.index(k) + 1)}{n}", "values": [[cell(v)]]}
+                {
+                    "range": f"'{self.title(tab)}'!{letter(header.index(k) + 1)}{n}",
+                    "values": [[cell(v)]],
+                }
                 for k, v in row.items()
                 if v is not None and str(old.get(k, "")) != str(cell(v))
             ]
             if edits:
                 self.sheets.values().batchUpdate(
-                    spreadsheetId=self.sheet, body={"valueInputOption": "RAW", "data": edits}
+                    spreadsheetId=self.sheet,
+                    body={"valueInputOption": "RAW", "data": edits},
                 ).execute()
         check = self.get(tab, key)
         if not check or any(
-            str(check.get(h, "")) != str(cell(v)) for h, v in row.items() if v not in (None, "")
+            str(check.get(h, "")) != str(cell(v))
+            for h, v in row.items()
+            if v not in (None, "")
         ):
             raise ValueError(f"registration readback failed: {tab}")
+
+    def project(self, rows):
+        """One atomic batch for event/run/state, with exact readback before outbox ACK."""
+        from scheduled_support import retry
+
+        def apply():
+            if not hasattr(self, "sheet_ids"):
+                data = self.sheets.get(
+                    spreadsheetId=self.sheet, fields="sheets(properties(title,sheetId))"
+                ).execute()
+                self.sheet_ids = {
+                    s["properties"]["title"]: s["properties"]["sheetId"]
+                    for s in data["sheets"]
+                }
+            changes = []
+            ranges = []
+            expected = []
+            for tab, row in rows:
+                key = next(iter(row.values()))
+                header = self.header(tab)
+                if header[0] != next(iter(row)) or not set(row) <= set(header):
+                    raise ValueError("projection header mismatch")
+                index = self.index(tab)
+                sid = self.sheet_ids[self.title(tab)]
+                if key not in index:
+                    number = max([1, *[n for n in index.values() if n]]) + 1
+                    cells = [
+                        dict(userEnteredValue=dict(stringValue=str(row.get(k, ""))))
+                        for k in header
+                    ]
+                    changes.append(
+                        dict(
+                            appendCells=dict(
+                                sheetId=sid,
+                                rows=[dict(values=cells)],
+                                fields="userEnteredValue",
+                            )
+                        )
+                    )
+                    index[key] = number
+                else:
+                    number = index[key]
+                    if not number:
+                        raise ValueError("ambiguous projection identity")
+                    if tab != EVENTS:
+                        old = self.get(tab, key)
+                        for k, v in row.items():
+                            if str(old.get(k, "")) != str(v):
+                                start = dict(
+                                    sheetId=sid,
+                                    rowIndex=number - 1,
+                                    columnIndex=header.index(k),
+                                )
+                                changes.append(
+                                    dict(
+                                        updateCells=dict(
+                                            start=start,
+                                            rows=[
+                                                dict(
+                                                    values=[
+                                                        dict(
+                                                            userEnteredValue=dict(
+                                                                stringValue=str(v)
+                                                            )
+                                                        )
+                                                    ]
+                                                )
+                                            ],
+                                            fields="userEnteredValue",
+                                        )
+                                    )
+                                )
+                ranges.append(f"'{self.title(tab)}'!{number}:{number}")
+                expected.append((header, row))
+            if changes:
+                self.sheets.batchUpdate(
+                    spreadsheetId=self.sheet, body=dict(requests=changes)
+                ).execute()
+            actual = (
+                self.sheets.values()
+                .batchGet(spreadsheetId=self.sheet, ranges=ranges)
+                .execute()["valueRanges"]
+            )
+            for (header, row), value in zip(expected, actual, strict=True):
+                result = dict(zip(header, (value.get("values") or [[]])[0]))
+                if any(str(result.get(k, "")) != str(v) for k, v in row.items()):
+                    raise ValueError(
+                        "projection readback mismatch; re-index before retry"
+                    )
+
+        def reconcile():
+            try:
+                apply()
+            except Exception:
+                for tab, _ in rows:
+                    self.indices.pop(tab, None)
+                raise
+
+        retry(reconcile)
