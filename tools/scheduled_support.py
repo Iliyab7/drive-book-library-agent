@@ -63,14 +63,38 @@ def catalog(path):
     else:
         with path.open(encoding="utf-8-sig", newline="") as stream:
             rows = list(csv.DictReader(stream))
+    return parse_mapping(rows)
+
+
+def parse_mapping(rows):
+    if isinstance(rows, dict):
+        fields = [k for k in ("books", "entries") if k in rows]
+        if len(fields) != 1:
+            raise ValueError("expected books or entries")
+        rows = rows[fields[0]]
+    if not isinstance(rows, list):
+        raise ValueError("expected mapping array")
     result = {}
     for row in rows:
-        key = (row["input_file_id"], str(row["input_sha256"]).lower())
+
+        def identity(*names):
+            values = [row[k] for k in names if k in row]
+            if not values or any(
+                not isinstance(v, str) or not v.strip() or v != values[0]
+                for v in values
+            ):
+                raise ValueError("missing or ambiguous mapping identity")
+            return values[0].strip()
+
+        key = (
+            identity("input_file_id", "source_file_id"),
+            identity("input_sha256", "sha256").lower(),
+        )
         value = row["catalog_number"]
         if (
             not key[0]
             or not re.fullmatch("[a-f0-9]{64}", key[1])
-            or value is None
+            or type(value) not in (str, int)
             or not str(value).strip()
             or key in result
         ):
@@ -133,3 +157,14 @@ def dashboard(jobs, now=None):
         recovery=dict(recovery),
         tool_error_rate=errors / calls if calls else None,
     )
+
+
+def mapping_records(current, additions):
+    merged = parse_mapping(current)
+    for key, value in additions.items():
+        if merged.setdefault(key, value) != value:
+            raise ValueError("historical catalog number conflict")
+    return [
+        dict(input_file_id=k[0], input_sha256=k[1], catalog_number=v)
+        for k, v in sorted(merged.items())
+    ]

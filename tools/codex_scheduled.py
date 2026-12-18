@@ -13,6 +13,7 @@ from codex_install import (
     ROOT,
     SOURCES,
     activate,
+    adopt,
     layout,
     child,
     SYSTEM,
@@ -28,11 +29,15 @@ from cycle_destination import GoogleDestination, STATE
 from cycle_migration import file_id
 from cycle_store import Busy, Journal, coordinator_lock, encode
 from library_cycle import Cycle
-from scheduled_support import catalog, dashboard
+from scheduled_support import catalog, dashboard, parse_mapping, mapping_records
+from profiles import resolve, deadline
 from instruction_memory import load_active_config
 
 
 def check_options(opts):
+    resolve(opts)
+    if type(opts.get("continuous", False)) != bool:
+        raise ValueError("continuous must be boolean")
     if opts["host_mode"] != "single_persistent_host":
         raise ValueError(
             "ephemeral_host/distributed_workers require an atomic coordinator and fenced destination gateway"
@@ -105,13 +110,22 @@ def migrate_legacy(dest, old, base, library, opts, release):
     )
 
 
-def install(base, root, name, opts, release, upgrade=False, legacy=None):
+def install(
+    base, root, name, opts, release, upgrade=False, legacy=None, workspace=None
+):
     check_options(opts)
     binding = base / "binding.json"
     staged = base / "staged.json"
     prior = (
         read(binding) if binding.exists() else read(staged) if staged.exists() else None
     )
+    if workspace and legacy:
+        raise ValueError("choose a single migration path")
+    if workspace and prior:
+        from workspace_map import normalize
+
+        if any(prior.get(k) != v for k, v in normalize(workspace).items()):
+            raise ValueError("different workspace map")
     if legacy and not upgrade:
         raise ValueError("legacy migration requires upgrade")
     if upgrade and not prior and not legacy:
@@ -147,7 +161,11 @@ def install(base, root, name, opts, release, upgrade=False, legacy=None):
         )
     else:
         cfg = dict(
-            layout(dest, root, name),
+            (
+                adopt(dest, workspace, root, True)
+                if workspace
+                else layout(dest, root, name)
+            ),
             controller=name,
             hostname=platform.node(),
             state_dir=str(base),
@@ -167,7 +185,13 @@ def install(base, root, name, opts, release, upgrade=False, legacy=None):
             stats["counts"][k] for k in ("delivered", "partial_delivery", "unstarted")
         ):
             raise ValueError("unreconciled local journal")
-    schema(dest)
+    if prior and cfg.get("aliases"):
+        schema(dest, verify=True, overrides=cfg.get("tab_titles"))
+    schema(dest, overrides=cfg.get("tab_titles"))
+    if cfg.get("aliases", dest.aliases) != dest.aliases:
+        raise ValueError("changed tab binding")
+    if any(k != v for k, v in dest.aliases.items()):
+        cfg["aliases"] = dest.aliases
     old = dest.get(METHOD, "active_method")
     if old and not prior and not legacy:
         raise ValueError(
@@ -222,7 +246,35 @@ def report(base):
         journal.db.close()
 
 
-def wake(base, numbers):
+def persist_mapping(base, path):
+    with coordinator_lock(base):
+        cfg = read(base / "binding.json")
+        mapping = base / "catalog-map.json"
+        old = read(mapping) if mapping.exists() else {}
+        identity = [cfg["root_id"], cfg["spreadsheet_id"], cfg["controller"]]
+        if old and old["identity"] != identity:
+            raise ValueError("foreign worker mapping")
+        write(
+            mapping,
+            dict(
+                identity=identity,
+                entries=mapping_records(old.get("entries", []), catalog(path)),
+            ),
+        )
+
+
+def stored_mapping(base, cfg):
+    path = base / "catalog-map.json"
+    if not path.exists():
+        return {}
+    data = read(path)
+    if data["identity"] != [cfg["root_id"], cfg["spreadsheet_id"], cfg["controller"]]:
+        raise ValueError("foreign worker mapping")
+    return parse_mapping(data["entries"])
+
+
+def wake(base):
+    start = time.monotonic()
     cfg = read(base / "binding.json")
     opts = cfg["options"]
     check_options(opts)
@@ -240,19 +292,18 @@ def wake(base, numbers):
     documents["coordinator"] = (ROOT / "prompts/CODEX-CONTENT-FA.txt").read_text(
         encoding="utf-8"
     )
-    worker = ScheduledWorker(cfg, documents)
+    opts = resolve(opts)
+    worker = ScheduledWorker(dict(cfg, options=opts), documents)
     cycle = Cycle(base, dest, worker, cfg["controller"])
     cycle.runbook_commit = cfg["pin"]["commit"]
     cycle.options = opts
-    cycle.numbers = numbers
-    cycle.deadline = worker.deadline = (
-        time.monotonic() + opts["max_seconds"] - opts["reserve_seconds"]
-    )
+    cycle.numbers = stored_mapping(base, cfg)
+    cycle.deadline = worker.deadline = deadline(opts, start)
     result = cycle.turn()
     while (
         result["steps"]
         and not result["host_limitation"]
-        and time.monotonic() < cycle.deadline
+        and (cycle.deadline is None or time.monotonic() < cycle.deadline)
     ):
         dest.indices.clear()
         more = cycle.turn()
@@ -287,10 +338,20 @@ def main():
     parser.add_argument("--worker", default="CODEX-01")
     parser.add_argument("--options", type=Path)
     parser.add_argument("--legacy-binding", type=Path)
+    parser.add_argument("--workspace-map", type=Path)
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--apply-adoption", action="store_true")
     parser.add_argument("--mapping", type=Path)
     parser.add_argument("--also", action="append", type=Path, default=[])
     parser.add_argument("--trusted-pin", type=Path)
     args = parser.parse_args()
+    if (args.dry_run or args.apply_adoption or args.workspace_map) and (
+        args.command != "install"
+        or not args.workspace_map
+        or args.legacy_binding
+        or (args.dry_run and args.apply_adoption)
+    ):
+        parser.error("workspace adoption requires install and --workspace-map")
     base = args.state.resolve()
     base.mkdir(parents=True, exist_ok=True, mode=0o700)
     if args.command == "doctor":
@@ -311,6 +372,18 @@ def main():
             opts.update(read(args.options))
         with coordinator_lock(base):
             release = pin(read(args.trusted_pin) if args.trusted_pin else None)
+            workspace = read(args.workspace_map) if args.workspace_map else None
+            if workspace is not None and not args.apply_adoption:
+                print(
+                    encode(
+                        adopt(
+                            GoogleDestination(dict(folders={}, spreadsheet_id=None)),
+                            workspace,
+                            file_id(args.library),
+                        )
+                    )
+                )
+                return
             info = probe(base)
             cfg = install(
                 base,
@@ -320,6 +393,7 @@ def main():
                 release,
                 args.command == "upgrade",
                 args.legacy_binding,
+                workspace,
             )
             print(
                 encode(
@@ -331,8 +405,12 @@ def main():
                     )
                 )
             )
+        if args.mapping:
+            persist_mapping(base, args.mapping)
         return
     cfg = read(base / "binding.json")
+    if args.mapping:
+        persist_mapping(base, args.mapping)
     opts = cfg["options"]
     interval = opts["watchdog_interval_minutes"]
     if args.command == "schedule":
@@ -357,18 +435,17 @@ def main():
     bases = [base, *[p.resolve() for p in args.also]]
     if len(set(read(p / "binding.json")["root_id"] for p in bases)) != len(bases):
         raise ValueError("parallel books require distinct worker roots")
-    numbers = catalog(args.mapping) if args.mapping else {}
 
     def run(path):
         try:
-            return wake(path, numbers)
+            return wake(path)
         except Busy:
             return dict(status="active", dashboard=report(path))
 
     with coordinator_lock(base / "watch" if args.command == "watch" else base / "once"):
         while True:
             with ThreadPoolExecutor(
-                min(opts["parallel_books"], os.cpu_count() or 1)
+                min(resolve(opts)["parallel_books"], os.cpu_count() or 1)
             ) as pool:
                 results = list(pool.map(run, bases))
             print(encode(results), flush=True)

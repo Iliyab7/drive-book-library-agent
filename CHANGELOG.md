@@ -1,7 +1,8 @@
 # Changelog
 
-## 2.5.0 · release candidate
+## 2.5.0
 
+- Added a connector-only native protocol, portable state verifier, existing workspace plans, persistent per-worker numbering, performance profiles and hashed wheelhouse generation.
 - Added the opt-in codex_scheduled_worker entry point, scoped Google setup, native scheduling payload and persistent host polling.
 - Added bounded parallel drafts, verified incremental content checkpoints, recovery and delivery receipts, catalog imports, independent partial delivery gates and local performance reporting.
 - Added Chromium discovery and a Persian A4 probe. Queues exclude both final statuses. Dedicated Google projections use readback and retry reconciliation.

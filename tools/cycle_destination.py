@@ -262,7 +262,7 @@ class GoogleDestination:
         return self.drive.get(
             fileId=key,
             supportsAllDrives=True,
-            fields="id,name,parents,trashed,mimeType,sha256Checksum,size,capabilities(canEdit,canAddChildren)",
+            fields="id,name,parents,ownedByMe,trashed,mimeType,sha256Checksum,size,capabilities(canEdit,canAddChildren)",
         ).execute()
 
     def reserve(self):
@@ -402,7 +402,11 @@ class GoogleDestination:
             else "https://drive.google.com/open?id="
         ) + key
 
+    def title(self, tab):
+        return getattr(self, "aliases", {}).get(tab, tab)
+
     def values(self, tab, bounds):
+        tab = self.title(tab)
         a1 = "'" + tab.replace("'", "''") + "'!" + bounds
         return (
             self.sheets.values()
@@ -425,7 +429,7 @@ class GoogleDestination:
         count = next(
             x["properties"]["gridProperties"]["rowCount"]
             for x in props["sheets"]
-            if x["properties"]["title"] == tab
+            if x["properties"]["title"] == self.title(tab)
         )
         for first in range(2, count + 1, 150):
             for row in self.values(tab, f"{first}:{min(count, first + 149)}"):
@@ -500,7 +504,7 @@ class GoogleDestination:
             self.indices.pop(tab, None)
             self.sheets.values().append(
                 spreadsheetId=self.sheet,
-                range=f"'{tab}'!A:A",
+                range=f"'{self.title(tab)}'!A:A",
                 valueInputOption="RAW",
                 insertDataOption="INSERT_ROWS",
                 body={"values": [cells]},
@@ -519,7 +523,7 @@ class GoogleDestination:
 
             edits = [
                 {
-                    "range": f"'{tab}'!{letter(header.index(k) + 1)}{n}",
+                    "range": f"'{self.title(tab)}'!{letter(header.index(k) + 1)}{n}",
                     "values": [[cell(v)]],
                 }
                 for k, v in row.items()
@@ -560,7 +564,7 @@ class GoogleDestination:
                 if header[0] != next(iter(row)) or not set(row) <= set(header):
                     raise ValueError("projection header mismatch")
                 index = self.index(tab)
-                sid = self.sheet_ids[tab]
+                sid = self.sheet_ids[self.title(tab)]
                 if key not in index:
                     number = max([1, *[n for n in index.values() if n]]) + 1
                     cells = [
@@ -609,7 +613,7 @@ class GoogleDestination:
                                         )
                                     )
                                 )
-                ranges.append(f"'{tab}'!{number}:{number}")
+                ranges.append(f"'{self.title(tab)}'!{number}:{number}")
                 expected.append((header, row))
             if changes:
                 self.sheets.batchUpdate(

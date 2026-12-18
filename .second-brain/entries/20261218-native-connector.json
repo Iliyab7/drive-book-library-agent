@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "20261218-native-connector",
+  "title": "Portable native connector execution",
+  "decisions": ["Separate agent connector operations from Python verification and require live exclusive ownership for every mutation."],
+  "evidence": ["tests/test_native.py", "docs/NATIVE.md"],
+  "next_actions": ["Pilot native recovery and scheduling with authorized connector access and a serialized execution host."],
+  "private_memory_sync": "unsynced"
+}

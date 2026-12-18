@@ -1,5 +1,7 @@
 # CODEX_SCHEDULED_WORKER · 2.5.0
 
+For a connector-only session follow the [native contract](NATIVE.md). The following instructions cover the persistent host only.
+
 Start a session with the [installation prompt](../prompts/CODEX-INSTALL-FA.txt) and an authorized Drive folder. The controller runs isolated Codex CLI processes on one persistent host. No Dot workspace, ChatGPT Agent, GitHub wake, browser login automation or queue-size dispatch is involved. Keep the existing bound_cli and dot_native_hybrid entry points in run_library.py for previous installations.
 
 ## Provision
@@ -28,7 +30,7 @@ The controller reserves time before the host deadline. Limit pages_per_chunk to 
 
 Checkpoint ZIPs in _system/Checkpoints include progress.json and checkpoint.json with source/run identity, content ranges, exceptions, glossary, structure and next action. Up to seven text deltas reference verified predecessors. Final production and corrections use full snapshots. Keep the entire chain. local_unverified and local_verified precede upload. persistent_verified requires byte readback. recoverable requires reopening the content. Missing or corrupt evidence causes recovery_failed and a hold. Restore authentic bytes under the recorded ID and verify ownership before resuming. Never infer text from a sheet cursor. The SQLite outbox remains pending through temporary failures. Events, runs and canonical state are projected together and read back. An ambiguous write is reconciled by identity before retry.
 
-Pass --mapping for each run or watch process requiring a catalog map. Use UTF-8 CSV, a JSON array or XLSX (optional openpyxl) with input_file_id, input_sha256 and catalog_number as text. No ordinal fallback. With explicit allow_partial, independently accepted, documented gaps go to Partial Deliveries and the separate partial view. Full delivery counts exclude partial results.
+Pass --mapping once per worker on install, run, schedule or watch. Its private catalog-map.json is bound to the worker, root and sheet. Future wakes reopen it. JSON wrappers books and entries and aliases source_file_id and sha256 are accepted. Use UTF-8 CSV, a JSON array or XLSX (optional openpyxl) with input_file_id, input_sha256 and catalog_number as text. No ordinal fallback. With explicit allow_partial, independently accepted, documented gaps go to Partial Deliveries and the separate partial view. Full delivery counts exclude partial results.
 
 Only a separately authorized registrar may run the following command against an existing central catalog with the current schema. Use one persistent registrar state for that target. The registrar reopens final files, independent reports and receipt, then skips matching revisions and rejects conflicts.
 
@@ -47,3 +49,11 @@ python tools/codex_scheduled.py upgrade --state "$STATE" --library "$LIBRARY" --
 The migration preserves controller, identity, folders and historical rows. Retain the old binding and active method revision for rollback before new production. For shared or Dot deployments use a new dedicated worker and keep existing ownership. For subsequent upgrades omit --legacy-binding. Update checks are a separate administrative action. Never replace a live checkout while a book is open.
 
 The local report counts unique versions. Production, Review and QA seconds are measured successful stage durations, including their I/O. Stopped seconds cover observed unavailability until retry. Tool error rate counts unavailable steps per attempted step. Unknown host downtime and unobserved API attempts cannot be inferred. Rolling 24-hour and seven-day rates count closed complete deliveries. A target of 100 in seven days needs 14.29 per day or 100.8 serial minutes per book including downtime. Validate on a representative authorized workload with measured pages, OCR mix, quality and costs before claiming sustained capacity.
+
+## Operational options
+
+Use --workspace-map with a private [ID map](../templates/workspace-map.example.json) or compatible binding and --dry-run on install. Repeat with --apply-adoption after reviewing the plan. Ownership, parents, edit rights and active methods are checked. The workbook is copied before mutation. The partial folder can also live under Output. Shared drives without demonstrable individual ownership are outside this adoption policy.
+
+Set performance_profile to balanced, conservative or throughput. Measure consecutive synthetic runs at increasing processor counts, verify page boundaries and term consistency with independent roles and record the highest repeatable capacity in verified_processors. The default is one. Set continuous to true only where supported. Supply host_limit_seconds for bounded hosts. No watchdog interval is used as a processing deadline.
+
+Build a new offline directory with `python tools/wheelhouse.py DIR --mode native` or --mode google under the matching Python 3.11+ interpreter, OS and architecture. Add --xlsx to include the optional Excel reader. Authenticate the generated requirements.lock separately. Use --native for dependency-only bootstrap without Google clients. Test the browser with `node tools/browser.mjs probe.pdf` and inspect Persian shaping, font embedding and A4 dimensions with pdffonts and pdfinfo. Run `tesseract --list-langs` and check pdftoppm. OCR is conditional on actual page content.

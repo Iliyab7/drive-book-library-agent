@@ -13,8 +13,8 @@ import tempfile
 from pathlib import Path
 
 from cycle_destination import ACTIVE, STATE, STATE_FIELDS
-from cycle_migration import view_formula, write_rows
-from cycle_store import digest, encode
+from cycle_migration import write_rows
+from cycle_store import digest, encode, stamp
 from instruction_memory import prepare_instructions, SOURCES
 from library_state import PACKAGE_VERSION
 from validate_kit import validate
@@ -181,7 +181,9 @@ def layout(dest, root, worker):
     )
 
 
-def schema(dest, verify=False):
+def schema(dest, verify=False, *, plan=False, overrides=None):
+    from workspace_map import titles
+
     tabs = read(ROOT / "templates/sheets.schema.json")["tabs"]
     api = dest.sheets
     sid = dest.sheet
@@ -190,7 +192,9 @@ def schema(dest, verify=False):
         fields="sheets(properties(title,sheetId,gridProperties(columnCount)))",
     ).execute()
     existing = {s["properties"]["title"]: s["properties"] for s in props["sheets"]}
-    ranges = [f"'{t['title']}'!1:2" for t in tabs if t["title"] in existing]
+    aliases = titles(tabs, existing, overrides or {})
+    dest.aliases = aliases
+    ranges = [f"'{name}'!1:2" for name in aliases.values() if name in existing]
     values = (
         api.values()
         .batchGet(spreadsheetId=sid, ranges=ranges, valueRenderOption="FORMULA")
@@ -202,92 +206,35 @@ def schema(dest, verify=False):
         r.split("'")[1]: v.get("values", [])
         for r, v in zip(ranges, values, strict=True)
     }
-    requests = []
-    new = max(p["sheetId"] for p in existing.values()) + 1
-    for tab in tabs:
-        name = tab["title"]
-        fields = tab["fields"]
-        old = rows.get(name, [])
-        header = old[0] if old else []
-        if name not in existing:
-            key = new
-            new += 1
-            requests.append(
-                dict(
-                    addSheet=dict(
-                        properties=dict(
-                            title=name,
-                            sheetId=key,
-                            rightToLeft=True,
-                            gridProperties=dict(
-                                columnCount=max(26, len(fields)),
-                                rowCount=1000,
-                                frozenRowCount=1,
-                            ),
-                        )
-                    )
-                )
-            )
-        else:
-            key = existing[name]["sheetId"]
-            if not header and len(old) > 1:
-                raise ValueError("unrecognized worksheet")
-            if header and (
-                header[0] != fields[0]
-                or len(set(header)) != len(header)
-                or (tab.get("read_only") or name == STATE)
-                and header[: len(fields)] != fields
-            ):
-                raise ValueError("incompatible schema: " + name)
-            missing = [v for v in fields if v not in header]
-            extra = (
-                len(header)
-                + len(missing)
-                - existing[name]["gridProperties"]["columnCount"]
-            )
-            if extra > 0:
-                requests.append(
-                    dict(
-                        appendDimension=dict(
-                            sheetId=key, dimension="COLUMNS", length=extra
-                        )
-                    )
-                )
-        missing = [v for v in fields if v not in header]
-        if missing:
-            update = write_rows(key, [missing])
-            update["updateCells"]["start"]["columnIndex"] = len(header)
-            requests.append(update)
-        if tab.get("read_only"):
-            formula = view_formula(name)
-            current = old[1][0] if len(old) > 1 and old[1] else ""
-            if current != formula:
-                if current and (
-                    name != ACTIVE
-                    or current
-                    != formula.replace(f",'{STATE}'!C2:C<>\"partial_delivery\"", "")
-                ):
-                    raise ValueError("unrecognized projection")
-                update = write_rows(key, [[dict(formulaValue=formula)]])
-                update["updateCells"]["start"]["rowIndex"] = 1
-                requests.append(update)
+    requests = schema_requests(tabs, aliases, existing, rows)
+    if plan:
+        return requests
     if requests:
         if verify:
             raise ValueError("schema readback failed")
         api.batchUpdate(spreadsheetId=sid, body=dict(requests=requests)).execute()
-        schema(dest, True)
+        schema(dest, True, overrides=overrides)
 
 
 def verify_scope(dest, cfg):
     dest.inspect(cfg)
-    dest.worker_root=cfg["root_id"]
+    dest.aliases = cfg.get("aliases", {})
+    dest.worker_root = cfg["root_id"]
     check_child(dest, cfg["root_id"], cfg["library_id"])
     for name in ("partial", "receipts"):
-        check_child(dest, cfg[name], cfg["root_id"])
+        parent = cfg["root_id"]
+        if name == "partial" and dest.meta(cfg[name]).get("parents") == [
+            cfg["folders"]["output"]
+        ]:
+            parent = cfg["folders"]["output"]
+        check_child(dest, cfg[name], parent)
         setattr(dest, name, cfg[name])
     for key in cfg["private"].values():
         check_child(dest, key, cfg["folders"]["system"])
-    dest.checkpoints = cfg["private"]["Checkpoints"]
+    if cfg["private"]:
+        dest.checkpoints = cfg["private"]["Checkpoints"]
+    if cfg.get("backup_id"):
+        validate_ownership(dest, cfg)
 
 
 def activate(dest, cfg):
@@ -327,3 +274,158 @@ def activate(dest, cfg):
             previous_memory_revision=old.get("memory_revision", ""),
         ),
     )
+
+
+def adopt(dest, workspace, root, apply=False):
+    """Plan with reads only. Never take over an active controller."""
+    from workspace_map import normalize
+
+    cfg = normalize(workspace)
+    if root != cfg["library_id"]:
+        raise ValueError("library mismatch")
+    cfg.update(
+        private={},
+        account_permission_id=dest.about.get(fields="user(permissionId)").execute()[
+            "user"
+        ]["permissionId"],
+    )
+    dest.sheet = cfg["spreadsheet_id"]
+    dest.folders = cfg["folders"]
+    verify_scope(dest, cfg)
+    validate_ownership(dest, cfg)
+    changes = schema(dest, plan=True, overrides=cfg["tab_titles"])
+    cfg["aliases"] = dest.aliases
+    properties = dest.sheets.get(
+        spreadsheetId=dest.sheet, fields="sheets(properties(title))"
+    ).execute()
+    found = {row["properties"]["title"] for row in properties["sheets"]}
+    if dest.aliases[METHOD] in found and dest.get(METHOD, "active_method"):
+        raise ValueError("restore the existing controller binding instead of adopting")
+    if dest.aliases[STATE] in found and any(
+        r.get("stage") not in ("delivered", "partial_delivery")
+        for r in dest.rows(STATE)
+    ):
+        raise ValueError("resolve existing jobs with their original owner")
+    children = list(dest.members(cfg["folders"]["system"]))
+    missing = []
+    for name in SYSTEM:
+        matches = [m for m in children if m["name"] == name]
+        if len(matches) > 1 or (matches and matches[0]["mimeType"] != FOLDER):
+            raise ValueError("ambiguous system resource")
+        if not matches:
+            missing.append(name)
+    if not apply:
+        return dict(
+            aliases=dest.aliases,
+            backup_required=True,
+            requests=changes,
+            missing_folders=missing,
+        )
+    backup = dest.drive.copy(
+        fileId=dest.sheet,
+        supportsAllDrives=True,
+        fields="id",
+        body=dict(name="Pre-adoption " + stamp(), parents=[dest.folders["system"]]),
+    ).execute()["id"]
+    check_child(dest, backup, dest.folders["system"], SHEET)
+    cfg.update(
+        backup_id=backup,
+        private={name: child(dest, dest.folders["system"], name) for name in SYSTEM},
+    )
+    if changes != schema(dest, plan=True, overrides=cfg["tab_titles"]):
+        raise ValueError("workspace changed after plan")
+    return cfg
+
+
+def validate_ownership(dest, cfg):
+    keys = [
+        cfg["root_id"],
+        *cfg["folders"].values(),
+        cfg["partial"],
+        cfg["receipts"],
+        dest.sheet,
+        *cfg["private"].values(),
+    ]
+    if len(set(keys)) != len(keys):
+        raise ValueError("worker resources overlap")
+    for key in keys:
+        if dest.meta(key).get("ownedByMe") is not True:
+            raise ValueError("adoption requires verified resource ownership")
+
+
+def schema_requests(tabs, aliases, existing, rows):
+    """Pure migration plan shared with the connector-only path."""
+    from workspace_map import equivalent, formula as projection
+
+    requests = []
+    new = max(p["sheetId"] for p in existing.values()) + 1
+    for tab in tabs:
+        name = aliases[tab["title"]]
+        fields = tab["fields"]
+        old = rows.get(name, [])
+        header = old[0] if old else []
+        if name not in existing:
+            key = new
+            new += 1
+            requests.append(
+                dict(
+                    addSheet=dict(
+                        properties=dict(
+                            title=name,
+                            sheetId=key,
+                            rightToLeft=True,
+                            gridProperties=dict(
+                                columnCount=max(26, len(fields)),
+                                rowCount=1000,
+                                frozenRowCount=1,
+                            ),
+                        )
+                    )
+                )
+            )
+        else:
+            key = existing[name]["sheetId"]
+            if not header and len(old) > 1:
+                raise ValueError("unrecognized worksheet")
+            if header and (
+                header[0] != fields[0]
+                or len(set(header)) != len(header)
+                or (tab.get("read_only") or tab["title"] == STATE)
+                and header[: len(fields)] != fields
+            ):
+                raise ValueError("incompatible schema: " + name)
+            missing = [v for v in fields if v not in header]
+            extra = (
+                len(header)
+                + len(missing)
+                - existing[name]["gridProperties"]["columnCount"]
+            )
+            if extra > 0:
+                requests.append(
+                    dict(
+                        appendDimension=dict(
+                            sheetId=key, dimension="COLUMNS", length=extra
+                        )
+                    )
+                )
+        missing = [v for v in fields if v not in header]
+        if missing:
+            update = write_rows(key, [missing])
+            update["updateCells"]["start"]["columnIndex"] = len(header)
+            requests.append(update)
+        if tab.get("read_only"):
+            formula = projection(tab["title"], aliases)
+            current = old[1][0] if len(old) > 1 and old[1] else ""
+            if not equivalent(current, formula, aliases[STATE]):
+                legacy = formula.replace(
+                    f",'{aliases[STATE]}'!C2:C<>\"partial_delivery\"", ""
+                )
+                if current and (
+                    tab["title"] != ACTIVE
+                    or not equivalent(current, legacy, aliases[STATE])
+                ):
+                    raise ValueError("unrecognized projection")
+                update = write_rows(key, [[dict(formulaValue=formula)]])
+                update["updateCells"]["start"]["rowIndex"] = 1
+                requests.append(update)
+    return requests
