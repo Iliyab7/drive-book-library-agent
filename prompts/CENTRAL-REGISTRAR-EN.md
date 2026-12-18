@@ -2,4 +2,4 @@ https://github.com/Iliyab7/drive-book-library-agent
 
 Follow the active instructions and shared standards for this step. [native/MULTI-AGENT.md](../native/MULTI-AGENT.md)
 
-Only as a separately authorized registrar, check [allowed receipts] against files, revision, reports and local registration. Insert once in [central catalog] by receipt and revision, reopen and report conflicts. Keep sources read-only.
+Only with separate authority and verified ownership of [central catalog], reconcile [authorized receipts] with version, files, reports and local records. Register once and reopen. Keep sources read-only and preserve conflicts.

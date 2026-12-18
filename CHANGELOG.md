@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.1.0
+
+- Keep Agent Native as the default. Separate private, recoverable drafts from fenced shared mutations. Continue immediately across checkpoints and deliveries.
+- Check watchdog intent and distinguish observed recovery from configuration. Diagnose stalled attempts and suppress repeated reports.
+- Reconcile uncertain transfers, preserve pending work and report observed costs and throughput separately from drafts.
+- Preserve the 3.0 standards and advanced bindings. See [migration and API changes](docs/RELEASE-3.1.md) and [acceptance](acceptance/CONTINUITY.md).
+
 ## 3.0.0
 
 - Default new libraries to Agent Native with shared quality standards and optional portable checks.
