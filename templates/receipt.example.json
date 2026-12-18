@@ -1,0 +1,19 @@
+{
+  "receipt_id": null,
+  "worker": null,
+  "book_version_id": null,
+  "source_file_id": null,
+  "source_sha256": null,
+  "revision": null,
+  "policy": null,
+  "folder_id": null,
+  "catalog_id": null,
+  "catalog_number": null,
+  "hashes": {},
+  "links": {},
+  "review_ref": null,
+  "qa_ref": null,
+  "gaps": [],
+  "status": "delivery_pending",
+  "verified_at": null
+}

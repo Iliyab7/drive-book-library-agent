@@ -1,0 +1,19 @@
+{
+  "package_version": "3.0.0",
+  "execution_mode": "agent_native",
+  "worker": "WORKER-01",
+  "root_id": null,
+  "catalog_id": null,
+  "mapping_id": null,
+  "target_language": "fa",
+  "translation": "full_faithful",
+  "output_contract": "standards/output.json",
+  "watchdog_interval_minutes": 30,
+  "schedule_id": null,
+  "on_empty": "monitor",
+  "auto_continue": true,
+  "parallel_sections": "when_verified",
+  "parallel_books": 1,
+  "allow_partial": false,
+  "central_write": false
+}

@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0
+
+- Default new libraries to Agent Native with shared quality standards and optional portable checks.
+- Preserve advanced controllers and legacy instruction snapshots. Add bilingual prompts, lightweight recovery and reporting templates, synthetic connector tests and an independently reviewed local pilot.
+
 ## 2.5.0
 
 - Added a connector-only native protocol, portable state verifier, existing workspace plans, persistent per-worker numbering, performance profiles and hashed wheelhouse generation.

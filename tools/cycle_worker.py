@@ -101,6 +101,8 @@ class CodexWorker:
             shutil.copyfile(p, target)
             local["outputs"][key] = str(target.relative_to(workspace))
         kit = Path(__file__).resolve().parents[1]
+        (workspace / "standards").mkdir(exist_ok=True)
+        shutil.copyfile(kit / "standards/output.json",workspace / "standards/output.json")
         (workspace / "tools").mkdir(exist_ok=True)
         for name in ("check_reading.mjs", "browser.mjs", "book_pipeline.py"):
             shutil.copyfile(kit / "tools" / name, workspace / "tools" / name)

@@ -14,7 +14,7 @@ from pathlib import Path
 from library_state import PACKAGE_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCES = {
+LEGACY_SOURCES = {
     'skill': '.agents/skills/drive-book-library/SKILL.md',
     'workflow': '.agents/skills/drive-book-library/references/WORKFLOW-FA.md',
     'coordinator': 'prompts/RUN-FA.txt',
@@ -23,6 +23,13 @@ SOURCES = {
     'reading_tools': 'docs/CONTENT-MODEL-FA.md',
     'memory_protocol': 'docs/STATE-AND-DESTINATIONS-FA.md',
 }
+
+
+SOURCES = {**LEGACY_SOURCES, **{
+    'standard_' + name: 'standards/' + name + '.md'
+    for name in ('SOURCE-RECONSTRUCTION','TRANSLATION','TERMINOLOGY','VISUALS-AND-TABLES',
+                 'OUTPUT','REVIEW','QA','DELIVERY')
+}, 'output_contract': 'standards/output.json'}
 
 
 def digest(value: str) -> str:
@@ -57,7 +64,7 @@ def prepare_instructions(package_revision: str, memory_revision: str, config: di
                          chunk_chars: int = 4000) -> dict:
     if not package_revision.strip() or not memory_revision.strip() or chunk_chars < 100:
         raise ValueError('explicit source/memory revision and usable chunk size required')
-    validate_config(config)
+    validate_config(config, PACKAGE_VERSION)
     config_record = {'record_id': f'{memory_revision}:config', 'record_type': 'operational_config',
                      'memory_revision': memory_revision, 'record_content_json': deepcopy(config)}
     rows, components = [], []
@@ -107,7 +114,10 @@ def load_active_instructions(pointer_before: dict, manifest: dict, rows: list[di
     """Verify the archived instructions for install, audit and rollback."""
     load_active_config(pointer_before, manifest, pointer_after, config_record)
     components = manifest['components']
-    if len(components) != len(SOURCES) or {c['component_id'] for c in components} != set(SOURCES):
+    required = SOURCES
+    if manifest['package_version'].startswith('2.') and len(components)==len(LEGACY_SOURCES):
+        required = LEGACY_SOURCES
+    if len(components)!=len(required) or {c['component_id'] for c in components}!=set(required):
         raise ValueError('required instruction components missing or duplicated')
     active_rows = [r for r in rows if r.get('memory_revision') == manifest['memory_revision']]
     if any(r.get('component_id') not in SOURCES for r in active_rows):

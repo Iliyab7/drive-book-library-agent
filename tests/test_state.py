@@ -33,7 +33,8 @@ class StateTests(unittest.TestCase):
         self.assertIn('custom_check',updated['memory']['read_at_every_turn'])
         self.assertIn('full_active_instruction_text',updated['memory']['read_at_every_turn'])
         self.assertIn('version_bound_config',updated['memory']['read_at_every_turn'])
-        self.assertEqual(len(updated['memory']['instruction_components']),7)
+        from instruction_memory import SOURCES
+        self.assertEqual(updated['memory']['instruction_components'],list(SOURCES))
         self.assertEqual(updated['memory']['instruction_storage'],'full_text_in_master_sheet')
         self.assertEqual(migrate_config(updated),updated)
         self.assertTrue(old['activation_verified'])
@@ -58,7 +59,7 @@ class StateTests(unittest.TestCase):
         old['schedule']['id']='existing-schedule';old['activation_verified']=True
         old['readiness'].update(ready_for_pdf=True,automated_cycle_observed=True)
         migrated=migrate_config(old)
-        self.assertEqual(migrated['package_version'],'2.5.0')
+        self.assertEqual(migrated['package_version'],'3.0.0')
         self.assertEqual(migrated['previous_package_version'],'2.0.0')
         self.assertIsNone(migrated['processing_url'])
         self.assertEqual(migrated['capabilities']['move_files'],'unverified')

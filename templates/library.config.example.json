@@ -2,7 +2,7 @@
   "schema_version": 2,
   "template_only": true,
   "workflow": "drive-book-library",
-  "package_version": "2.5.0",
+  "package_version": "3.0.0",
   "account_verified": false,
   "root_folder_url": null,
   "inbox_url": null,
@@ -102,7 +102,16 @@
       "review",
       "qa",
       "reading_tools",
-      "memory_protocol"
+      "memory_protocol",
+      "standard_SOURCE-RECONSTRUCTION",
+      "standard_TRANSLATION",
+      "standard_TERMINOLOGY",
+      "standard_VISUALS-AND-TABLES",
+      "standard_OUTPUT",
+      "standard_REVIEW",
+      "standard_QA",
+      "standard_DELIVERY",
+      "output_contract"
     ],
     "active_memory_revision": null,
     "config_selection": "version_bound_manifest"

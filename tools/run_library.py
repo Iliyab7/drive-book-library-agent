@@ -32,7 +32,7 @@ def active(dest, config):
     raw = dest.get(METHOD, manifest["config_record_id"]).copy()
     raw["record_content_json"] = json.loads(raw["record_content_json"])
     operational = load_active_config(p, manifest, dest.get(METHOD, "active_method"), raw)
-    if manifest["package_version"] != PACKAGE_VERSION:
+    if manifest["package_version"] not in (PACKAGE_VERSION, "2.5.0"):
         raise ValueError(
             f"installed method is {manifest['package_version']}; explicit staged upgrade required"
         )
