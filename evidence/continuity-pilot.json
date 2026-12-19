@@ -1,0 +1,318 @@
+{
+  "scope": "Local synthetic files only. The first rendering intentionally changed one table value. Independent Review rejected it. Corrected bytes were reopened and reviewed before QA. Browser tools used a local origin. No external account or scheduling tested.",
+  "physical_pages": 4,
+  "chapters": 4,
+  "interrupted_after": 2,
+  "resume_page": 3,
+  "verified_ranges": [
+    [
+      1,
+      4
+    ]
+  ],
+  "recorded_receipts": 1,
+  "next_pdf_extracted_bytes": 457,
+  "initial_review": {
+    "worker_ref": "/root/review",
+    "book_version_id": "rain-v1",
+    "revision": 1,
+    "verdict": "fail",
+    "hashes": {
+      "original.md": "778d306602529cdf47af3cb027772661e91691e9e9229addbb6a97c67b65686d",
+      "original.pdf": "4cf9055073d37702747f84395c313e740e85fccf8c961cd035b20c3485d035af",
+      "translation.fa.html": "82ed222368bd43df0628c8644223c303d5ddcd910f99f4c564ee407c76e18d68",
+      "translation.fa.md": "93085c2b7f696a81dd42313636fa545e5f24fa8eaa022750213bee13fbaff5ab"
+    },
+    "scope": "Synthetic independent content review. All four PDF pages, English and Persian Markdown, Persian HTML, glossary-v1.",
+    "evidence": [
+      "pp.1–2: sentence joined with opening area denominator, negation, footnote and no-rounding instruction preserved.",
+      "pp.2–3: Table 1 joins A–D correctly in English. Persian B yields 12.5/4 = 3.125 mm, contradicting equal depths for A and B.",
+      "p.3: formula, units, interpretation and four-bar figure preserved. Embedded PNG matches fig.png in all three outputs.",
+      "p.4: 1.5 mm exercise, blank answer and litre conversion footnote preserved."
+    ],
+    "checks": {
+      "coverage": true,
+      "meaning": true,
+      "numbers": false,
+      "terminology": true,
+      "structure": true,
+      "fidelity": false
+    },
+    "issues": [
+      {
+        "severity": "major",
+        "location": "PDF 2, Table 1, tray B, Volume (L)",
+        "finding": "Source and original.md show 12.0. Both translations show ۱۲٫۵.",
+        "correction": "Restore ۱۲٫۰ in translation.fa.md and translation.fa.html, then repeat review."
+      }
+    ]
+  },
+  "review": {
+    "worker_ref": "/root/review",
+    "book_version_id": "rain-v1",
+    "revision": 2,
+    "verdict": "pass",
+    "hashes": {
+      "original.md": "778d306602529cdf47af3cb027772661e91691e9e9229addbb6a97c67b65686d",
+      "original.pdf": "4cf9055073d37702747f84395c313e740e85fccf8c961cd035b20c3485d035af",
+      "translation.fa.html": "6028df37bdb71e1f16ff437eba8723e16023d8b33bb35bb045508cfc57515b69",
+      "translation.fa.md": "3729d4f4dfc33c1808e768ebf2b800a3ee89d4d995077a8062f0fcaf1325f5ab"
+    },
+    "scope": "Synthetic independent content review. All four PDF pages, English and Persian Markdown, Persian HTML, glossary-v1.",
+    "evidence": [
+      "pp.1–2: sentence joined with opening area denominator, negation, footnote and no-rounding instruction preserved.",
+      "pp.2–3: Table 1, all A–D rows and 24 hours match. B restored to ۱۲٫۰ L in both Persian files. 6/2 = 12/4 = 3 mm and 3/2 = 6/4 = 1.5 mm.",
+      "p.3: formula, units, interpretation and four-bar figure preserved. Embedded PNG matches fig.png in all three outputs.",
+      "p.4: 1.5 mm exercise, blank answer and litre conversion footnote preserved.",
+      "SHA-256 confirmed both originals unchanged. Rechecked glossary terms and six page targets in applicable outputs."
+    ],
+    "checks": {
+      "coverage": true,
+      "meaning": true,
+      "numbers": true,
+      "terminology": true,
+      "structure": true,
+      "fidelity": true
+    },
+    "issues": []
+  },
+  "qa": {
+    "worker_ref": "/root/qa",
+    "book_version_id": "rain-v1",
+    "revision": 2,
+    "verdict": "pass",
+    "scope": "Independent offline QA of all four synthetic files after revision 2 review. No live account or external service tested.",
+    "hashes": {
+      "original.pdf": "4cf9055073d37702747f84395c313e740e85fccf8c961cd035b20c3485d035af",
+      "original.md": "778d306602529cdf47af3cb027772661e91691e9e9229addbb6a97c67b65686d",
+      "translation.fa.md": "3729d4f4dfc33c1808e768ebf2b800a3ee89d4d995077a8062f0fcaf1325f5ab",
+      "translation.fa.html": "6028df37bdb71e1f16ff437eba8723e16023d8b33bb35bb045508cfc57515b69"
+    },
+    "evidence": [
+      "Exact names and SHA-256 verified against hashes and revision 2 review. Sizes in bytes: PDF 4287, original Markdown 4821, Persian Markdown 5348, HTML 341957. Browser report matches HTML, original PDF, print PDF and both screenshot hashes.",
+      "All 18 links opened the correct physical source pages via Poppler (1, 2, 2, 3, 4, 4 per file). Source pages 1–4 cover the split sentence, continued table, figure, exercise and note. Browser report confirms linked PDF bytes.",
+      "Offline Chromium using intercepted localhost HTML verified all four navigation clicks, footnote and backlink. Direct file navigation was blocked by host policy. HTML main text matches Persian Markdown after markup removal and whitespace normalization. All three PNG embeds match fig.png byte for byte.",
+      "Inspected qa2/desktop.png (1200×1000 viewport) and mobile.png (390×844). Vazirmatn loaded offline. RTL flow, LTR formula, table and figure readable without clipping.",
+      "Checked both A4 print pages (594.96 × 841.92 pt). qa2/page-1.png shows complete A–D table with B at ۱۲٫۰ L. qa2/page-2.png preserves chart labels, exercise blank and footnote. No overflow or missing content."
+    ],
+    "checks": {
+      "files": true,
+      "links": true,
+      "mapping": true,
+      "visuals": true,
+      "same_translation": true,
+      "rtl": true,
+      "desktop": true,
+      "mobile": true,
+      "a4": true,
+      "all_print_pages": true
+    }
+  },
+  "browser": {
+    "scope": "offline real Chromium reading/print template",
+    "engine": "156.0.8078.79",
+    "html_sha256": "6028df37bdb71e1f16ff437eba8723e16023d8b33bb35bb045508cfc57515b69",
+    "pdf_sha256": "2fbfa93360a39b009fc528e51ddbcf4b1ff492590af5b350f457d37194b890c0",
+    "opened_pdf": {
+      "opened_by": "browser_link",
+      "sha256": "4cf9055073d37702747f84395c313e740e85fccf8c961cd035b20c3485d035af"
+    },
+    "views": [
+      {
+        "name": "desktop",
+        "width": 1200,
+        "height": 1000,
+        "screenshot_sha256": "6003a41f687bf56943ab5d8ad8e7727525efc2714e4fa20aebefdcd8c3f1478d",
+        "overflow": false,
+        "fonts": [
+          {
+            "family": "Vazirmatn",
+            "status": "loaded"
+          },
+          {
+            "family": "Vazirmatn",
+            "status": "loaded"
+          }
+        ],
+        "images": [
+          true
+        ],
+        "brokenAnchors": []
+      },
+      {
+        "name": "mobile",
+        "width": 390,
+        "height": 844,
+        "screenshot_sha256": "197a644bc754d64ed30ac52f00725b07a33c5b2a5f6731cc8a9218031e678fa1",
+        "overflow": false,
+        "fonts": [
+          {
+            "family": "Vazirmatn",
+            "status": "loaded"
+          },
+          {
+            "family": "Vazirmatn",
+            "status": "loaded"
+          }
+        ],
+        "images": [
+          true
+        ],
+        "brokenAnchors": []
+      }
+    ],
+    "network_requests": [],
+    "issues": [],
+    "visual_review": "required_all_pdf_pages",
+    "translation_quality": "not_tested",
+    "live_account": "not_tested"
+  },
+  "cross_engine": {
+    "review": {
+      "worker_ref": "/root/review",
+      "book_version_id": "rain-v1",
+      "revision": 3,
+      "verdict": "pass",
+      "hashes": {
+        "original.md": "096983c0df6832e7f95ceeabd84031f264ecc58aad0ad441a3da639f87e68a2e",
+        "original.pdf": "4cf9055073d37702747f84395c313e740e85fccf8c961cd035b20c3485d035af",
+        "translation.fa.html": "b500de84d8b0d6ee42f83146f660c5f05cde6cb2a32b2dce6fbaea2a8ba21476",
+        "translation.fa.md": "6a3950cbeb284d638145210ac5dd9cffb410c0566f567a218ffcd58a1a7216ee"
+      },
+      "scope": "Independent synthetic content review of all four source PDF pages, English Markdown and both Persian files for revision 3. Checked glossary-v1 and all six section references.",
+      "evidence": [
+        "All four SHA-256 digests verified. The reopened PDF matches the previously viewed source byte for byte. All three derivatives agree on identifiers and physical page targets.",
+        "s0001 (pp.1–2): title, credit, negative qualifier, division by opening area and note reference preserved across page boundary.",
+        "s0002–3 (pp.2–3): simultaneous readings and no rounding before division retained. The combined 24-hour table preserves A–D and all units, areas and volumes including B = 12.0 L over 4 m².",
+        "s0004 (p.3): D = V / A and units preserved. A/B depth 3 mm and C/D depth 1.5 mm match the four bars. All embedded images match fig.png and the Persian caption appears once in HTML.",
+        "s0005–6 (p.4): question, unfilled answer line and footnote converting 1 L per square metre to 1 mm intact."
+      ],
+      "checks": {
+        "coverage": true,
+        "meaning": true,
+        "numbers": true,
+        "terminology": true,
+        "structure": true,
+        "fidelity": true
+      },
+      "issues": []
+    },
+    "qa": {
+      "worker_ref": "/root/qa",
+      "book_version_id": "rain-v1",
+      "revision": 3,
+      "verdict": "pass",
+      "scope": "Independent offline cross-engine QA of all four synthetic files after revision 3 review. No live account tested.",
+      "hashes": {
+        "original.pdf": "4cf9055073d37702747f84395c313e740e85fccf8c961cd035b20c3485d035af",
+        "original.md": "096983c0df6832e7f95ceeabd84031f264ecc58aad0ad441a3da639f87e68a2e",
+        "translation.fa.md": "6a3950cbeb284d638145210ac5dd9cffb410c0566f567a218ffcd58a1a7216ee",
+        "translation.fa.html": "b500de84d8b0d6ee42f83146f660c5f05cde6cb2a32b2dce6fbaea2a8ba21476"
+      },
+      "evidence": [
+        "Exact names and SHA-256 verified against revision 3 review. Sizes in bytes: PDF 4287, original Markdown 4916, Persian Markdown 5462, HTML 342270. Browser report matches HTML, original PDF, print PDF and both screenshots.",
+        "Opened 18 physical PDF targets using Poppler. References s0001–s0006 start at 1, 2, 2, 3, 4, 4 in each derivative. Reconciled split sentence, continued table, figure, exercise and note. Browser report confirms linked PDF bytes.",
+        "Offline Chromium using intercepted localhost HTML verified five navigation clicks, footnote and backlink. HTML main text matches Persian Markdown after markup removal and whitespace normalization. All three PNG embeds match fig.png byte for byte. One visible caption.",
+        "Inspected qa3/desktop.png (1200×1000 viewport) and mobile.png (390×844). Vazirmatn loaded offline. RTL flow, LTR formula, table and figure readable without clipping.",
+        "Both A4 pages (594.96 × 841.92 pt) inspected. Page 1 preserves A–D and B at ۱۲٫۰ L. Page 2 preserves four labeled bars, caption, exercise blank and footnote. No overflow or missing content."
+      ],
+      "checks": {
+        "files": true,
+        "links": true,
+        "mapping": true,
+        "visuals": true,
+        "same_translation": true,
+        "rtl": true,
+        "desktop": true,
+        "mobile": true,
+        "a4": true,
+        "all_print_pages": true
+      },
+      "reading_print": {
+        "report_sha256": "f5ad0451d10c23f32501320a4fd97910d9db230f4516bcd089807f1e30a964d6",
+        "viewed_print_ranges": [
+          [
+            1,
+            2
+          ]
+        ],
+        "inspection_method": "Visually inspected both complete PNG pages with view_image. Independently rendered each page from the hashed Chromium PDF using pdftoppm at 115 dpi and verified pixel files matched byte for byte."
+      },
+      "issues": []
+    },
+    "browser": {
+      "scope": "offline real Chromium reading/print template",
+      "engine": "156.0.8078.79",
+      "html_sha256": "b500de84d8b0d6ee42f83146f660c5f05cde6cb2a32b2dce6fbaea2a8ba21476",
+      "pdf_sha256": "3a2d0517cc83465e480cd2a1c331f458a82ba10b7886f04cc8269b3a0db3525f",
+      "opened_pdf": {
+        "opened_by": "browser_link",
+        "sha256": "4cf9055073d37702747f84395c313e740e85fccf8c961cd035b20c3485d035af"
+      },
+      "views": [
+        {
+          "name": "desktop",
+          "width": 1200,
+          "height": 1000,
+          "screenshot_sha256": "5ebabf839f21eefe09655420a7e3e8e9a39f88661869e01dc248453836b7529c",
+          "overflow": false,
+          "fonts": [
+            {
+              "family": "Vazirmatn",
+              "status": "loaded"
+            },
+            {
+              "family": "Vazirmatn",
+              "status": "loaded"
+            }
+          ],
+          "images": [
+            true
+          ],
+          "brokenAnchors": []
+        },
+        {
+          "name": "mobile",
+          "width": 390,
+          "height": 844,
+          "screenshot_sha256": "1b1ffd249adaff8a5146a5cb92564881c9c55b9207e2e9f908a735cae1f1b11c",
+          "overflow": false,
+          "fonts": [
+            {
+              "family": "Vazirmatn",
+              "status": "loaded"
+            },
+            {
+              "family": "Vazirmatn",
+              "status": "loaded"
+            }
+          ],
+          "images": [
+            true
+          ],
+          "brokenAnchors": []
+        }
+      ],
+      "network_requests": [],
+      "issues": [],
+      "visual_review": "required_all_pdf_pages",
+      "translation_quality": "not_tested",
+      "live_account": "not_tested"
+    },
+    "advanced": {
+      "book_version_id": "rain-v1",
+      "revision": 3,
+      "hashes": {
+        "original.md": "096983c0df6832e7f95ceeabd84031f264ecc58aad0ad441a3da639f87e68a2e",
+        "translation.fa.html": "b500de84d8b0d6ee42f83146f660c5f05cde6cb2a32b2dce6fbaea2a8ba21476",
+        "original.pdf": "4cf9055073d37702747f84395c313e740e85fccf8c961cd035b20c3485d035af",
+        "translation.fa.md": "6a3950cbeb284d638145210ac5dd9cffb410c0566f567a218ffcd58a1a7216ee"
+      },
+      "pdf_pages": 4,
+      "print_pages": 2,
+      "review_ref": "/root/review",
+      "qa_ref": "/root/qa"
+    },
+    "native": "delivery_pending"
+  }
+}

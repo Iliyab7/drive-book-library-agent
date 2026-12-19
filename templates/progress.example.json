@@ -1,4 +1,7 @@
 {
+  "format": 2,
+  "root_id": null,
+  "style": null,
   "worker": null,
   "book_version_id": null,
   "catalog_number": null,
@@ -17,5 +20,13 @@
   "glossary_ref": null,
   "structure_ref": null,
   "next_action": "verify_source",
-  "pending_operation": null
+  "pending_operation": null,
+  "run_id": null,
+  "source_language": null,
+  "processed_ranges": [],
+  "translated_ranges": [],
+  "verified_ranges": [],
+  "incomplete_ranges": [],
+  "last_content_progress_at": null,
+  "pending_operations": []
 }
