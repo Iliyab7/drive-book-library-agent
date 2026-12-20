@@ -12,7 +12,7 @@ const read=name=>readFileSync(new URL('../'+name,import.meta.url));
 const template=JSON.parse(read('templates/config.example.json'));
 const contract=JSON.parse(read('standards/output.json'));
 const config={...template,worker:'test',root_id:'library',catalog_id:'catalog',private_drafts:true,
-  instruction:'AUTO_CONTINUE v3.1.0 follow active method',timezone:'UTC'};
+  instruction:'AUTO_CONTINUE v3.2.0 follow active method',timezone:'UTC'};
 const scope={worker:config.worker,root_id:config.root_id};
 const ctx=ownership=>({...scope,ownership});
 const owner=ctx('VERIFIED_OWNER');
@@ -207,7 +207,7 @@ test('active 30-minute monitor does not satisfy automatic production',()=>{
   assert.equal(schedule(config,[{...timer,prompt:'monitor-only'}]),'UNKNOWN');
 });
 test('outdated version, changed body, disabled, wrong zone or interval requires in-place update',()=>{
-  for (const patch of [{instruction_version:'3.0.0'},{instruction:'AUTO_CONTINUE v3.1.0 report only'},
+  for (const patch of [{instruction_version:'3.0.0'},{instruction:'AUTO_CONTINUE v3.2.0 report only'},
     {enabled:false},{timezone:'other'},{minutes:60}]) assert.equal(schedule(config,[{...timer,...patch}]),'update');
 });
 test('incomplete readback, missing ID or unverifiable production cannot be reused',()=>{
@@ -688,4 +688,146 @@ test('private grant must survive staging and be valid at execution time',async()
   const result=await continuous({capacity:()=>true,snapshot:()=>({context,jobs:[job],capabilities:caps}),
     current:()=>revoked,privateStep:()=>assert.fail('grant withdrawn'),ownedStep:()=>assert.fail()});
   assert.equal(result.action,'observe');
+});
+
+import {runSections,finalKeys} from '../native/sections.mjs';
+import {blocker,activate,daily} from '../native/checks.mjs';
+
+const sectionJob=()=>({...final,package_version:'3.2.0',glossary_sha256:hash,
+  sections:[1,2,3].map(n=>({first:n,last:n,revision:1,owner:'author',input_sha256:hash,assets:[]})),
+  render:{css:hash,font:hash,links:hash,pagination:hash},
+  browser:{desktop:hash,mobile:hash,print:hash,pages:2,html:hashes['translation.fa.html']}});
+function sectionHost(){
+  const storage=new Map(),reports=new Map(),trace=[];
+  return {current:()=>owner,capacity:()=>true,storage,reports,trace,
+    produce:s=>{trace.push('P'+s.first);return encode(row(s.first));},
+    openSection:k=>storage.get(k),saveSection:(k,r)=>storage.set(k,r),
+    openReview:k=>reports.get(k),saveReview:(k,r)=>reports.set(k,r),
+    review:s=>{trace.push('R'+s.first);return {key:s.key,verdict:'pass',reviewer:'reader',evidence:'line '+s.first};}};
+}
+test('ordinary continuous path produces the next section while independent review is outstanding',async()=>{
+  const j=sectionJob(), h=sectionHost();
+  let unblock,started;
+  const reviewing=new Promise(resolve=>{started=resolve;});
+  const resumed=new Promise(resolve=>{unblock=resolve;});
+  const produce=h.produce, review=h.review;
+  h.produce=async s=>{if(s.first===2){await reviewing;unblock();}return produce(s);};
+  h.review=async s=>{if(s.first===1){started();await resumed;}return review(s);};
+  const r=await continuous({...h,snapshot:()=>({context:owner,jobs:[j],capabilities:caps}),
+    finishSections:(_,batch)=>{assert.equal(batch.stage,'merge');return {stop:'merged'};}});
+  assert.equal(r.action,'merged');assert.equal(h.reports.size,3);
+});
+test('stop and resume, unchanged section reuse and localized invalidation',async()=>{
+  const j=sectionJob(),h=sectionHost();
+  h.capacity=()=>h.storage.size<1;
+  assert.equal((await runSections(j,owner,h)).stage,'processing');
+  h.capacity=()=>true;
+  assert.equal((await runSections(j,owner,h)).stage,'merge');
+  assert.equal(h.trace.filter(x=>x==='P1').length,1);
+  h.trace.length=0;
+  j.revision++;
+  await runSections(j,owner,h);
+  assert.deepEqual(h.trace,[]);
+  j.sections[1].assets.push(hash);
+  await runSections(j,owner,h);
+  assert.deepEqual(h.trace,['P2','R2']);
+  j.glossary_sha256='1'.repeat(64);
+  await runSections(j,owner,h);
+  assert.equal(h.trace.length,8);
+});
+test('parallel owners run disjoint ranges only, ordered merge and no dependent reviewer',async()=>{
+  const j=sectionJob(),h=sectionHost();
+  j.sections[1].owner='author2';
+  let active=0,peak=0;
+  h.parallel_sections=true;h.capacity_sections=2;
+  h.produce=async s=>{
+    peak=Math.max(peak,++active);
+    await new Promise(resolve=>setTimeout(resolve,5));active--;
+    return encode(row(s.first));
+  };
+  assert.deepEqual((await runSections(j,owner,h)).sections.map(s=>s.first),[1,2,3]);
+  assert.equal(peak,2);
+  h.reports.clear();
+  h.review=s=>({reviewer:'author2',evidence:'foo',key:s.key,verdict:'pass'});
+  await assert.rejects(runSections(j,owner,h),/dependent/);
+  j.sections[1].first=1;
+  await assert.rejects(runSections(j,owner,h),/coverage/);
+});
+test('final proof binds exact scope, boundaries, dependencies, revision, print and every viewed page',async()=>{
+  const j=sectionJob(),h=sectionHost();
+  const batch=await runSections(j,owner,h);
+  j.sections=batch.sections;j.section_reviews=batch.reviews;
+  const keys=await finalKeys(j,hashes);
+  const review={...proof('reader'),binding:keys.review,coverage:true,boundaries:true};
+  const qa={...proof('auditor'),binding:keys.qa,visual_pages:[1,2]};
+  const gate=(job=j,r=review,q=qa)=>check(contract,job,files,r,q);
+  assert.equal(await gate(),'delivery_pending');
+  for(const field of Object.keys(j.render))
+    assert.equal(await gate({...j,render:{...j.render,[field]:'2'.repeat(64)}}),'pending_qa');
+  for(const patch of [{worker:'other'},{root_id:'other'},{revision:2},{section_reviews:[]},
+    {glossary_ref:'new'},{sections:j.sections.map(s=>({...s,output_sha256:'3'.repeat(64)}))}])
+    assert.equal(await gate({...j,...patch}),'pending_review');
+  assert.equal(await gate(j,{...review,boundaries:false}),'pending_review');
+  assert.equal(await gate(j,review,{...qa,visual_pages:[1]}),'pending_qa');
+  assert.equal(await gate(j,review,{...qa,worker_ref:'author'}),'pending_qa');
+  const changed=structuredClone(files);
+  changed['translation.fa.md'].bytes=Buffer.from('ویرایش');
+  assert.equal(await check(contract,j,changed,review,qa),'pending_review');
+});
+test('close before resume before inbox, retain blocker until its condition changes',async()=>{
+  const open={...job,book_version_id:'open',source_sha256:'open'};
+  const close={...job,stage:'pending_qa'};
+  const jobs=[queued,open,close], calls=[];
+  const h={current:()=>owner,capacity:()=>true,snapshot:()=>({context:owner,jobs,capabilities:caps}),
+    ownedStep:plan=>{calls.push(plan.book);return plan.book==='a'?
+      {blocker:{reason:'printer unavailable',recheck:'print',condition:'v1'}}:{stop:'work'};},
+    saveBlocker:(_,b)=>{close.blocker=b;}};
+  await continuous(h);await continuous(h);
+  assert.deepEqual(calls,['a','open','open']);
+  assert.deepEqual(close.blocker,blocker(close,'printer unavailable','print','v1'));
+  assert.equal(next(jobs,caps,{...owner,conditions:{print:'v2'}}).book,'a');
+  assert.equal(next([queued,open,{...job,stage:'correction'}],caps,owner).book,'a');
+});
+for (const v of ['3.0.0','3.1.0']) test('safe activation and fallback from '+v,async()=>{
+  const cfg={...config,package_version:v,mapping_id:'map',schedule_id:'timer',pending:['one'],
+    checkpoint:{cursor:65},history:['ok'],ownership:'VERIFIED_OWNER'};
+  const candidate={action:'stage',tag:'v3.2.0',pin:{version:'3.2.0',commit:'a'.repeat(40),manifest:hash},zip_sha256:hash};
+  let pointer=cfg;
+  const host={current:()=>owner,safeBoundary:()=>true,verifyAssets:()=>true,
+    readActive:()=>pointer,restorePrevious:(_,old)=>{pointer=old;},
+    renderInstruction:()=>config.instruction,verifyState:()=>true,switchVerified:(_,next)=>{pointer=next;return true;}};
+  for (const key of ['safeBoundary','verifyAssets','verifyState','switchVerified'])
+    assert.equal((await activate(cfg,template,candidate,{...host,[key]:()=>false})).action,'keep');
+  const lost={...host,switchVerified:(_,next)=>{pointer=next;throw Error('response lost');}};
+  assert.equal((await activate(cfg,template,candidate,lost)).action,'keep');
+  assert.equal(pointer,cfg);
+  const result=await activate(cfg,template,candidate,host);
+  assert.equal(result.action,'activated');assert.equal(result.previous,cfg);
+  for(const key of ['mapping_id','schedule_id','pending','checkpoint','history','ownership','root_id','worker'])
+    assert.deepEqual(result.config[key],cfg[key]);
+});
+test('daily report separates unique deliveries, pages, five clocks and documented cost',()=>{
+  const now=Date.parse('2026-03-01T00:00:00Z');
+  const base={book_version_id:'a',at:new Date(now).toISOString(),readback:true};
+  const events=['translation','review_wait','qa','transfer_wait','receipt'].map((kind,i)=>({...base,kind,
+    event_id:kind,started_at:new Date(now-1000*(i+1)).toISOString(),receipt_id:'1',status:'delivered'}));
+  const page={...base,event_id:'p',kind:'text',pages:[1,2,1],tokens:10,cost:1,currency:'USD',usage_ref:'log'};
+  const r=daily([...events,...events,page,page,{...events[4],event_id:'partial',book_version_id:'b',
+    receipt_id:'2',status:'partial_delivery'},{...page,at:new Date(now-86400000).toISOString(),event_id:'old',pages:[3]}],now);
+  assert.deepEqual(r,{delivered:1,partial:1,text_pages:2,seconds:{translation:1,review_wait:2,qa:3,transfer_wait:4,receipt:10},
+    documented_tokens:10,documented_cost:1,currency:'USD'});
+  assert.equal(daily([]).seconds.qa,null);
+  assert.equal(daily([]).documented_tokens,null);
+});
+test('collect section timings without replaying work on telemetry outage',async()=>{
+  const h=sectionHost(), events=[];
+  h.appendMetric=e=>events.push(e);
+  await runSections(sectionJob(),owner,h);
+  assert.deepEqual(events.map(e=>e.kind).sort(),[...Array(3).fill('review_wait'),...Array(3).fill('translation')]);
+  const j={...job,stage:'delivery_pending'};
+  let moved=0;
+  Object.assign(h,{snapshot:()=>({context:owner,jobs:[j],capabilities:caps}),
+    appendMetric:()=>{throw Error('offline');},ownedStep:()=>{moved++;return {stop:'done'};}});
+  await continuous(h);
+  assert.equal(moved,1);assert(h.metricsIncomplete);
 });

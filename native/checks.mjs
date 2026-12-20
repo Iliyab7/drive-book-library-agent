@@ -1,3 +1,4 @@
+import {runSections,sectionGate} from './sections.mjs';
 // Optional controls for JS-capable agents. Only supplied host callbacks perform I/O.
 const requireEvidence = (condition, message) => { if (!condition) throw Error(message); };
 const canonical = value => JSON.stringify(value, (_,v) => v && typeof v==='object' && !Array.isArray(v)
@@ -55,6 +56,13 @@ function draftStart(job) {
   return page;
 }
 
+const priority=j=>['delivery_pending','register','pending_qa','pending_review','correction'].includes(j.stage)
+  || j.correction_pending ? 0 : j.stage==='queued' ? 2 : 1;
+export function blocker(job,reason,recheck,condition) {
+  requireEvidence([job.stage,reason,recheck,condition].every(present),'missing blocker condition');
+  return {stage:job.stage,reason,recheck,condition};
+}
+
 export function next(jobs, capabilities, context={}) {
   const state=ownership(context);
   if (monitorOnly(context) || state==='VERIFIED_ACTIVE') return {action:'observe'};
@@ -63,7 +71,7 @@ export function next(jobs, capabilities, context={}) {
   const closed=jobs.filter(j=>matchingScope(context,j) && ['delivered','partial_delivery'].includes(j.stage));
   const seenBooks=new Set(closed.map(j=>j.book_version_id));
   const seenSources=new Set(closed.map(j=>j.source_sha256).filter(Boolean));
-  for (const j of [...jobs].sort((a,b)=>Number(a.stage==='queued')-Number(b.stage==='queued'))) {
+  for (const j of [...jobs].sort((a,b)=>priority(a)-priority(b))) {
     if (['delivered','partial_delivery'].includes(j.stage)) continue;
     const book=j.book_version_id;
     if (matchingScope(context,j)) {
@@ -73,7 +81,10 @@ export function next(jobs, capabilities, context={}) {
     }
     const can=k=>capabilities[k]===true && j.capabilities?.[k]!==false &&
       (k!=='private_drafts' || context.private_drafts===undefined || context.private_drafts===true);
-    if (!matchingScope(context,j) || j.authorized===false || j.blocked || j.stage==='blocked') {
+    const b=j.blocker;
+    const unchanged=b && b.stage===j.stage && (!present(context.conditions?.[b.recheck]) ||
+      context.conditions[b.recheck]===b.condition);
+    if (unchanged || !matchingScope(context,j) || j.authorized===false || j.blocked || j.stage==='blocked') {
       waiting.push(book);
       continue;
     }
@@ -91,7 +102,7 @@ export function next(jobs, capabilities, context={}) {
       const action=j.stage==='delivery_pending' && j.destination_verified===true ? 'register' : j.stage;
       const needs={
         queued:['read','save','move',...(j.scanned?['readImage']:[])], processing:['read','save',...(j.scanned?['readImage']:[])],
-        pending_review:['independentReview'],pending_qa:['independentQA',...(j.policy==='source_persian'||j.translated===false && !j.policy ? [] : ['screen','print'])],
+        correction:['read','save'],pending_review:['independentReview'],pending_qa:['independentQA',...(j.policy==='source_persian'||j.translated===false && !j.policy ? [] : ['screen','print'])],
         delivery_pending:['move','catalog','readback'],register:['catalog','readback'],
         recovery_pending:['read','readback']
       }[action];
@@ -135,7 +146,25 @@ export async function continuous(host) {
     if (!matchingScope(current,job) || !same(expected,identity(current)) ||
         ownership(current)!==ownership(context) || (!privateOnly && ownership(current)!=='VERIFIED_OWNER') ||
         (privateOnly && current.private_drafts!==context.private_drafts)) return {action:'observe'};
-    const result=privateOnly ? await host.privateStep(plan) : await host.ownedStep(plan);
+    let result;
+    if (!privateOnly && plan.action==='processing' && (job.sections || job.review_mode==='sections' ||
+        job.package_version==='3.2.0')) {
+      const batch=await runSections(job,current,host);
+      result=await host.finishSections(plan,batch,current);
+    } else {
+      const clock={pending_qa:'qa',delivery_pending:'transfer_wait',register:'receipt'}[plan.action];
+      const execute=()=>privateOnly ? host.privateStep(plan) : host.ownedStep(plan);
+      result=clock ? await measured(host,job,clock,execute,job.wait_started_at) : await execute();
+    }
+    if (result?.blocker) {
+      const {reason,recheck,condition}=result.blocker;
+      const latest=await host.current();
+      if (!matchingScope(latest,job) || !same(identity(latest),identity(current)) ||
+          ownership(latest)!==ownership(current) || monitorOnly(latest)) return {action:'observe'};
+      await host.saveBlocker(plan,blocker(job,reason,recheck,condition),latest,{privateOnly});
+      deferred.add(plan.book);
+      continue;
+    }
     if (result?.checkpoint && context?.continue_immediately_after_checkpoint===false) return {action:'checkpoint'};
     if (result?.delivered && context?.continue_immediately_after_delivery===false) return {action:'delivered'};
     if (result?.stop) return {action:result.stop};
@@ -488,6 +517,11 @@ export async function check(contract,job,files,review,qa) {
       r.verdict==='pass_with_limitations' && same(r.accepted_gaps,job.gaps) :
       same(r.accepted_gaps??[],[]) && (r.verdict==='pass' ||
         r.verdict==='pass_with_limitations' && r.limitations?.length && same(r.limitations,job.limitations)));
+  if(job.sections || job.review_mode==='sections' || job.package_version==='3.2.0') {
+    if (!job.sections?.length) return 'pending_review';
+    const gate=await sectionGate(job,hashes,review,qa);
+    if(gate!=='delivery_pending') return gate;
+  }
   if(!valid(review,contract.review)) return 'pending_review';
   if(!valid(qa,contract.qa.concat(job.policy==='source_persian'?[]:contract.reading)) ||
     qa.worker_ref===review.worker_ref) return 'pending_qa';
@@ -566,7 +600,7 @@ export function upgradePlan(config,defaults,requested=false) {
   if (!requested || config.package_version===defaults.package_version) return {action:'keep',config};
   if (!['agent_native','agent_native_with_tools'].includes(config.execution_mode))
     return {action:'advanced_upgrade',config};
-  requireEvidence(config.package_version==='3.0.0' && defaults.package_version==='3.1.0' &&
+  requireEvidence(['3.0.0','3.1.0'].includes(config.package_version) && defaults.package_version==='3.2.0' &&
     validScope(config) && config.catalog_id,'unverified installation');
   const staged={...structuredClone(defaults),...structuredClone(config),package_version:defaults.package_version,
     instruction_version:defaults.instruction_version,instruction:null};
@@ -622,4 +656,95 @@ export function report(rows, now=Date.now()) {
     mean_seconds:elapsed.length && elapsed.every(v=>v>=0)?elapsed.reduce((a,b)=>a+b)/elapsed.length:null,
     last_24h:recent(1),last_7d:recent(7),
     ...Object.fromEntries(['setup','admin','stopped','review','qa'].map(k=>[k+'_seconds',total(k+'_seconds')]))};
+}
+
+// Host verifies the installed assets again and serializes compare-and-swap with existing workers.
+export async function activate(config,defaults,candidate,host) {
+  const keep={action:'keep',config};
+  if (candidate?.action!=='stage' || !candidate.pin || candidate.tag!=='v'+defaults.package_version ||
+      candidate.pin.version!==defaults.package_version || !digest(candidate.zip_sha256) ||
+      !digest(candidate.pin.manifest) || !/^[a-f0-9]{40}$/.test(candidate.pin.commit)) return keep;
+  const plan=upgradePlan(config,defaults,true);
+  if(plan.action!=='stage') return plan;
+  let switching=false;
+  try {
+    const current=await host.current();
+    owner(current,config);
+    if(!await host.safeBoundary(config) || !await host.verifyAssets(candidate)) return keep;
+    const staged={...plan.config,pin:candidate.pin,review_mode:'sections'};
+    staged.instruction=await host.renderInstruction(staged);
+    if (!modeAgrees(staged) || !await host.verifyState(staged,config)) return keep;
+    const now=await host.current();
+    owner(now,config);
+    if (!same(identity(current),identity(now)) || !await host.safeBoundary(config)) return keep;
+    // Remain under the coordinator's lock through readback and any guarded rollback.
+    if (!host.readActive || !host.restorePrevious) return keep;
+    switching=true;
+    try {
+      if (await host.switchVerified(config,staged,now)===true && same(await host.readActive(),staged))
+        return {action:'activated',config:staged,previous:config,schedule:'UNKNOWN'};
+    } catch { /* Reconcile a lost acknowledgement below. */ }
+    const actual=await host.readActive();
+    if (same(actual,config)) return keep;
+    if (!same(actual,staged)) return {action:'reconcile'};
+    await host.restorePrevious(staged,config,now);
+    return same(await host.readActive(),config) ? keep : {action:'reconcile'};
+
+  } catch { return switching ? {action:'reconcile'} : keep; }
+}
+
+// Optional telemetry is separate from effects. Never replay a transfer because a metric failed.
+export async function measured(host,job,kind,execute,started_at=new Date().toISOString()) {
+  if(!host.appendMetric) return execute();
+  const event={event_id:crypto.randomUUID(),book_version_id:job.book_version_id,kind,started_at};
+  try { return await execute(); }
+  finally {
+    try { await host.appendMetric({...event,at:new Date().toISOString()}); }
+    catch { host.metricsIncomplete=true; }
+  }
+}
+
+const stages=['translation','review_wait','qa','transfer_wait','receipt'];
+// Append interval events at state transitions. Polling, overlapping headers and heartbeats add no time.
+export function daily(events,now=Date.now()) {
+  const cutoff=now-86400000, unique=new Map(), pages=new Set(), closed=new Map();
+  const durations=Object.fromEntries(stages.map(stage=>[stage,null]));
+  let tokens=null,cost=null,currency=null,mixed=false;
+  for (const e of events) {
+    requireEvidence(present(e.event_id) && present(e.book_version_id),'event identity');
+    if (unique.has(e.event_id)) {
+      requireEvidence(same(unique.get(e.event_id),e),'event conflict');
+      continue;
+    }
+    unique.set(e.event_id,e);
+    const end=Date.parse(e.at);
+    requireEvidence(Number.isFinite(end),'event time');
+    if (end<=cutoff || end>now) continue;
+    if (stages.includes(e.kind)) {
+      const start=Date.parse(e.started_at);
+      if(Number.isFinite(start) && start<=end)
+        durations[e.kind]=(durations[e.kind]??0)+(end-Math.max(start,cutoff))/1000;
+    }
+    if (e.kind==='text' && e.readback===true)
+      for (const p of e.pages) {
+        requireEvidence(Number.isSafeInteger(p)&&p>0,'page number');
+        pages.add(canonical([e.book_version_id,p]));
+      }
+    if (e.kind==='receipt' && e.readback===true && present(e.receipt_id) &&
+        ['delivered','partial_delivery'].includes(e.status)) {
+      const old=closed.get(e.book_version_id);
+      if (!old || Date.parse(old.at)<end) closed.set(e.book_version_id,e);
+    }
+    if (present(e.usage_ref)) {
+      if(Number.isFinite(e.tokens)&&e.tokens>=0) tokens=(tokens??0)+e.tokens;
+      if(Number.isFinite(e.cost)&&e.cost>=0&&present(e.currency)) {
+        if(currency && currency!==e.currency) mixed=true;
+        currency=e.currency;
+        cost=(cost??0)+e.cost;
+      }
+    }
+  }
+  const delivered=[...closed.values()].filter(e=>e.status==='delivered').length;
+  return {delivered,partial:closed.size-delivered,text_pages:pages.size,seconds:durations,
+    documented_tokens:tokens,documented_cost:mixed?null:cost,currency:mixed?null:currency};
 }

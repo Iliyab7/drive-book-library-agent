@@ -1,6 +1,6 @@
 > Advanced Engine only. For a new installation start with [Agent Native](../START-HERE.md).
 
-# CODEX_SCHEDULED_WORKER · 3.1.0
+# CODEX_SCHEDULED_WORKER · 3.2.0
 
 For a connector-only session follow the [native contract](NATIVE.md). The following instructions cover the persistent host only.
 

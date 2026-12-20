@@ -1,5 +1,5 @@
 {
-  "package_version": "3.1.0",
+  "package_version": "3.2.0",
   "execution_mode": "agent_native",
   "worker": "WORKER-01",
   "root_id": null,
@@ -12,6 +12,8 @@
   "schedule_id": null,
   "on_empty": "monitor",
   "auto_continue": true,
+  "review_mode": "sections",
+  "release_check_hours": 24,
   "parallel_sections": "when_verified",
   "parallel_books": 1,
   "allow_partial": false,
@@ -19,7 +21,7 @@
   "continue_immediately_after_checkpoint": true,
   "continue_immediately_after_delivery": true,
   "timezone": null,
-  "instruction_version": "3.1.0",
+  "instruction_version": "3.2.0",
   "instruction": null,
   "authorized_scope": null,
   "private_drafts": false

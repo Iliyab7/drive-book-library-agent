@@ -1,6 +1,6 @@
 > Advanced Engine only. For a new installation start with [Agent Native](../START-HERE.md).
 
-# Codex native connector · 3.1.0
+# Codex native connector · 3.2.0
 
 Start with [the installation prompt](../prompts/CODEX-INSTALL-FA.txt). Use [the native wake](../prompts/NATIVE-WAKE-FA.txt) only with the anchors emitted by schedule. The agent calls the host tools and owns remote effects. Python is a local verifier and planner. It never obtains a connector token, calls Google, authorizes a writer or generates evidence of a successful tool call.
 

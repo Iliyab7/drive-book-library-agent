@@ -11,7 +11,7 @@ const create=(path,data)=>writeFileSync(path,data,{flag:'wx'});
 const text=load('pages.json');
 const source={id:'synthetic',book_version_id:'trial',bytes:read('source.pdf'),pages:text.length};
 const config={worker:'worker',root_id:'library',catalog_id:'catalog',private_drafts:true,
-  auto_continue:true,schedule_id:'timer',instruction:'AUTO_CONTINUE synthetic',instruction_version:'3.1.0',
+  auto_continue:true,schedule_id:'timer',instruction:'AUTO_CONTINUE synthetic',instruction_version:'3.2.0',
   timezone:'UTC',watchdog_interval_minutes:30};
 const timer={...config,id:config.schedule_id,enabled:true,minutes:30,can_produce:true,
   ownership_safe:true,can_recover:true,next_run_at:new Date(Date.now()+1800000).toISOString()};
