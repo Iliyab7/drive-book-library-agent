@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "20261220-native-sections",
+  "title": "Overlap independent review with durable section production",
+  "decisions": ["Reuse only scoped unchanged proofs. Keep mandatory merged review and visual QA. Use verified stable releases at book boundaries."],
+  "evidence": ["tests/continuity.test.mjs", "tests/test_stable.py", "tests/test_delivery_proof.py"],
+  "next_actions": ["Measure 24-hour throughput and stage delays in a separately authorized pilot."],
+  "private_memory_sync": "unsynced"
+}

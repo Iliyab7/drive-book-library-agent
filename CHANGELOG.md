@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.2.0
+
+- Start independent section review during production. Reuse unchanged evidence and bind final approval to merged bytes, dependencies and printed views.
+- Prioritize closable books, persist retry conditions and record five stage clocks with a daily report.
+- Stage verified stable release assets and preserve native 3.0 and 3.1 state at safe boundaries. Keep Advanced Engine and the full delivery contract.
+- See [migration](docs/RELEASE-3.2.md) and [Codex prompts](prompts/CODEX-3.2.md).
+
 ## 3.1.0
 
 - Require real worker and root IDs, verified scheduling mode and next occurrence, and new content after recovery. Deduplicate recent run IDs and document private draft permission and monitor upgrades.

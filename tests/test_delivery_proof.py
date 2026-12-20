@@ -123,3 +123,14 @@ class DeliveryProofTests(unittest.TestCase):
         (self.root / "proof/mobile.png").write_bytes((self.root / "proof/desktop.png").read_bytes())
         with self.assertRaisesRegex(ValueError, "screenshot"):
             self.check(record, files, review, qa)
+
+    @unittest.skipUnless(os.environ.get("PLAYWRIGHT_MODULE") or
+                         (ROOT / "runtime/browser/node_modules/playwright").exists(), "browser required")
+    def test_native_batch_reopens_every_render_without_self_certifying(self):
+        from reading_batch import batch
+        record, files, review = self.build("nonfa")
+        result = batch(files, self.root / "batch")
+        self.assertEqual(result["browser"]["pages"], 2)
+        self.assertEqual(result["hashes"], review["hashes"])
+        self.assertEqual(len(result["renders"]), 2)
+        self.assertEqual(result["visual_review"], "pending")
