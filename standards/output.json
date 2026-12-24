@@ -1,9 +1,0 @@
-{
-  "base": ["original.pdf", "original.md"],
-  "translated": ["translation.fa.md", "translation.fa.html"],
-  "policies": ["source_persian", "translate_to_fa", "mixed_selective"],
-  "terminal": ["delivered", "partial_delivery"],
-  "review": ["coverage", "meaning", "numbers", "terminology", "structure", "fidelity"],
-  "qa": ["files", "links", "mapping", "visuals"],
-  "reading": ["same_translation", "rtl", "desktop", "mobile", "a4", "all_print_pages"]
-}

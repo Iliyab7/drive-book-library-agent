@@ -26,7 +26,7 @@ footer { margin-top: 3rem; }
 @media print {
   :root { background: white; }
   body { margin: 0; padding: 0; max-width: none; font-size: 11.5pt; line-height: 1.85; }
-  nav { display: none; }
+  nav, footer details { display: none; }
   h2 { margin-top: 1.5em; }
   table { display: table; overflow: visible; table-layout: fixed; font-size: 9.5pt; }
   th, td { white-space: normal; overflow: visible; }

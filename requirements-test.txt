@@ -1,2 +1,0 @@
--r requirements.txt
-tzdata>=2025.2; sys_platform == "win32"
