@@ -8,3 +8,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: python3 .github/package.py "$RUNNER_TEMP/kit"
+      - run: pip install playwright pymupdf pymupdf4llm
+      - run: python -m playwright install --with-deps chromium
+      - run: python .github/test_kit.py

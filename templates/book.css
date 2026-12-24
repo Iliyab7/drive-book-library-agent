@@ -1,5 +1,11 @@
 :root { color-scheme: light; font-family: Vazirmatn, sans-serif; color: #202020; background: #f3f2ef; }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; min-width: 0; }
+body, main, section, li, p, figcaption { overflow-wrap: anywhere; }
+figure { margin: 1.2em 0; max-width: 100%; }
+figure, figcaption { break-inside: avoid; }
+figcaption { font-size: .85em; line-height: 1.7; }
+.table-wrap { max-width: 100%; overflow-x: auto; }
+img { display: block; margin-inline: auto; }
 body { max-width: 48rem; margin: 2rem auto; padding: 3rem; background: white; font-size: 17px; line-height: 2; }
 header { border-bottom: 1px solid #ddd; margin-bottom: 2rem; }
 header p, footer { color: #555; font-size: .82em; }
@@ -26,6 +32,9 @@ footer { margin-top: 3rem; }
 @media print {
   :root { background: white; }
   body { margin: 0; padding: 0; max-width: none; font-size: 11.5pt; line-height: 1.85; }
+  figure img { max-height: 210mm; width: auto; object-fit: contain; }
+  figure { break-inside: avoid; }
+  .table-wrap { overflow: visible; }
   nav, footer details { display: none; }
   h2 { margin-top: 1.5em; }
   table { display: table; overflow: visible; table-layout: fixed; font-size: 9.5pt; }
