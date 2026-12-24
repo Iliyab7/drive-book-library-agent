@@ -71,7 +71,7 @@ def check(source, output, browser=None):
                 else:
                     name = unquote(u.path)
                     p = (source.parent / name).resolve()
-                    if p.parent != source.parent or p.name != expected_pdf or not p.is_file() or u.query:
+                    if name != expected_pdf or p.parent != source.parent or p.name != expected_pdf or not p.is_file() or u.query:
                         errors.append("missing_or_unsafe_pdf:" + name[:120])
                     else:
                         if p not in pdf_cache:
