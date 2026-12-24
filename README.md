@@ -1,15 +1,11 @@
-# کتابخانهٔ PDF با عامل هوشمند
+# کتابخانهٔ ساده · Simple Library Agent 4.0.0
 
-PDFها را در **Inbox** قرار دهید. این پیام را با لینک پوشهٔ خود به عامل بدهید.
+PDF را در **Inbox** بگذارید و این متن را به عامل دارای دسترسی به پوشه بدهید.
 
-> https://github.com/Iliyab7/drive-book-library-agent/releases/latest را پس از تأیید نسخهٔ پایدار طبق docs/RELEASE-3.2.md از START-HERE.md بخوان. در [لینک پوشهٔ اختصاصی] محیط خودت را پیدا کن یا بساز. کارهای باز و کتاب‌های Inbox را تا تحویل و ثبت تأییدشده پیش ببر. پس از هر کتاب بلافاصله بعدی را شروع کن. در صورت امکان و با رعایت مجوزها هر ۳۰ دقیقه برای ادامهٔ کار بیدار شو و پس از تخلیه هم ورودی تازه را بررسی کن.
+> [بستهٔ رسمی](https://github.com/Iliyab7/drive-book-library-agent/releases/latest) را در [لینک پوشهٔ اختصاصی] طبق START.md اجرا کن. از پیشرفت قبلی ادامه بده و کتاب‌ها را با بازبینی مستقل تا تحویل و ثبت پیش ببر. پس از هر کتاب بلافاصله بعدی را شروع کن. فقط برای مانعی که نیاز به تصمیم من دارد پیام بده.
 
-شروع نصب تازه با **Agent Native** است. عامل از ابزارهای خودش برای خواندن PDF و ذخیرهٔ پایدار استفاده می‌کند. نصب موتور، کلید جداگانهٔ Google و سرور دائمی لازم نیست. اگر برنامهٔ قبلی وضعیت روشنی ندارد، عامل فقط در صورت داشتن فضای خصوصی مجاز می‌تواند پیش‌نویس مستقل بسازد. ادامهٔ خودکار پس از پایان نشست به امکانات واقعی میزبان وابسته است.
+[شروع](START.md) · [کار روزانه](WORKFLOW.md) · [بازیابی و انتقال محیط](RECOVERY.md)
 
-برای هر کتاب، PDF اصلی و Markdown بازسازی‌شده تحویل می‌شود. برای کتاب غیرفارسی یا مختلط، ترجمهٔ فارسی و HTML آفلاین مطالعه و چاپ هم اضافه می‌شود. هر نسخه به بازبینی مستقل و کنترل کیفیت نیاز دارد. کار ناتمام و تحویل ناقص جدا ثبت می‌شوند.
+نصب عمومی به سرور، کلید API جداگانه یا زبان برنامه‌نویسی خاصی نیاز ندارد. عامل باید به خواندن PDF، ذخیره و بازخوانی فایل و فهرست دسترسی داشته باشد. بازبینی و کنترل کیفیت مستقل و برای HTML مرورگر و چاپ واقعی لازم است. ادامهٔ خودکار به زمان‌بند میزبان بستگی دارد.
 
-[شروع عامل](START-HERE.md) · [English quick start](prompts/QUICK-START-EN.md) · [ارتقای نصب موجود](prompts/UPGRADE-FA.md) · [چند عامل](native/MULTI-AGENT.md) · [رفع توقف](prompts/TROUBLESHOOTING-FA.md)
-
-[معیارهای کیفیت](standards/README.md) · [ابزارهای اختیاری](native/TOOLS.md) · [Advanced Engine](advanced/README.md) · [۳٫۲ و مهاجرت](docs/RELEASE-3.2.md) · [مجوز](LICENSE)
-
-[Codex Instructions و Automation](prompts/CODEX-3.2.md) · بازبینی مستقل از اولین بخش پایدار هم‌زمان با تولید ادامه دارد. هدف ۸ تا ۹ تحویل کامل در هر محیط طی ۲۴ ساعت نیازمند آزمایش زنده است.
+**Any agent** · Give the agent its own folder and the official ZIP. Start with START.md and WORKFLOW.md. Follow the Persian instructions in your working language. Resume existing work, keep the original PDF, deliver approved files, then take the next book. No mandatory runtime. Verify the ZIP once against its official SHA-256. Keep a private local copy for offline use.

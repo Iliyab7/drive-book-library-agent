@@ -1,9 +1,0 @@
-{
-  "schema_version": 1,
-  "id": "20261218-scheduled-worker",
-  "title": "Direct scheduled Codex processing",
-  "decisions": ["Keep queue routing specific to Dot. Recover verified content under one pinned controller and authorize partial delivery separately."],
-  "evidence": ["tests/test_scheduled.py", "acceptance/CODEX.md"],
-  "next_actions": ["Verify Google and scheduling on a dedicated authorized host before a timed pilot."],
-  "private_memory_sync": "unsynced"
-}

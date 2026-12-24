@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>{{TITLE}}</title>
+<style>
+@font-face{font-family:Vazirmatn;src:url(data:font/ttf;base64,{{REGULAR}}) format("truetype");font-weight:400}
+@font-face{font-family:Vazirmatn;src:url(data:font/ttf;base64,{{BOLD}}) format("truetype");font-weight:700}
+{{CSS}}
+</style>
+</head>
+<body>
+<header><h1>{{TITLE}}</h1><p>{{AUTHOR}}</p></header>
+<nav aria-label="فهرست">{{TOC}}</nav>
+<main>{{CONTENT}}</main>
+<footer><details><summary>مجوز فونت وزیرمتن</summary><pre dir="ltr">{{OFL}}</pre></details></footer>
+</body></html>
